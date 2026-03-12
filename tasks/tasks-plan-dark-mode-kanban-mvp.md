@@ -112,7 +112,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
 - [ ] 5.0 Build the frontend auth, project, and board experience
   - covers_prd: `FR-001`, `FR-002`, `FR-003`, `FR-005`, `FR-006`, `FR-007`, `FR-008`, `FR-009`, `FR-010`, `FR-011`, `FR-012`
   - covers_tdd: `TDR-002`, `TDR-007`, `TDR-009`, `TDR-010`, `TDR-011`
-  - [ ] 5.1 Implement routing, session bootstrap, login/register/logout, and the authenticated project list/create flow.
+  - [x] 5.1 Implement routing, session bootstrap, login/register/logout, and the authenticated project list/create flow.
     - covers_prd: `FR-001`, `FR-002`
     - covers_tdd: `TDR-002`, `TDR-009`
     - output: `web/src/app/router.tsx`, `web/src/features/auth/*`, `web/src/features/projects/project-list.tsx`, `web/src/**/*.test.tsx`
