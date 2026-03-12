@@ -5,14 +5,11 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   type ApiError,
   apiRequest,
-  fetchProjectDetail,
   fetchProjects,
   type Project,
-  type ProjectMember,
   useSession
 } from "../auth/session";
-import { ProjectMembers } from "./project-members";
-import { ProjectSettings } from "./project-settings";
+import { BoardProjectPage } from "../board/board-page";
 
 function Field({
   label,
@@ -217,162 +214,9 @@ export function ProjectShellPage({
 }) {
   const params = useParams<{ projectId: string }>();
   const resolvedProjectId = projectId ?? params.projectId;
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const sessionQuery = useSession();
-  const projectQuery = useQuery({
-    queryKey: ["project-detail", resolvedProjectId],
-    queryFn: () => fetchProjectDetail(resolvedProjectId ?? ""),
-    enabled: Boolean(resolvedProjectId)
-  });
-  const [memberError, setMemberError] = useState<string | null>(null);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
-
-  const addMemberMutation = useMutation({
-    mutationFn: async (email: string) =>
-      apiRequest<{ member: ProjectMember }>(`/projects/${resolvedProjectId}/members`, {
-        method: "POST",
-        body: JSON.stringify({ email })
-      }),
-    onSuccess: async () => {
-      setMemberError(null);
-      await queryClient.invalidateQueries({
-        queryKey: ["project-detail", resolvedProjectId]
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["projects"]
-      });
-    },
-    onError: (error: ApiError) => {
-      setMemberError(error.message);
-    }
-  });
-
-  const removeMemberMutation = useMutation({
-    mutationFn: async (userId: string) =>
-      apiRequest<void>(`/projects/${resolvedProjectId}/members/${userId}`, {
-        method: "DELETE"
-      }),
-    onSuccess: async () => {
-      setMemberError(null);
-      await queryClient.invalidateQueries({
-        queryKey: ["project-detail", resolvedProjectId]
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["projects"]
-      });
-    },
-    onError: (error: ApiError) => {
-      setMemberError(error.message);
-    }
-  });
-
-  const deleteProjectMutation = useMutation({
-    mutationFn: async () =>
-      apiRequest<void>(`/projects/${resolvedProjectId}`, {
-        method: "DELETE"
-      }),
-    onSuccess: async () => {
-      setSettingsError(null);
-      await queryClient.invalidateQueries({
-        queryKey: ["projects"]
-      });
-      queryClient.removeQueries({
-        queryKey: ["project-detail", resolvedProjectId]
-      });
-      navigate("/", { replace: true });
-    },
-    onError: (error: ApiError) => {
-      setSettingsError(error.message);
-    }
-  });
-
-  if (projectQuery.isLoading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-canvas text-ink">
-        <p className="rounded-full border border-frame bg-surface/80 px-4 py-2 text-sm text-ink-muted">
-          Loading project shell...
-        </p>
-      </main>
-    );
+  if (!resolvedProjectId) {
+    return null;
   }
 
-  if (!projectQuery.data?.project) {
-    return (
-      <main className="min-h-screen bg-canvas px-4 py-8 text-ink sm:px-6 sm:py-10">
-        <section className="mx-auto flex max-w-5xl flex-col gap-6 rounded-[2rem] border border-frame bg-surface/90 p-8 shadow-panel backdrop-blur">
-          <Link className="text-sm text-accent-lime" to="/">
-            Back to projects
-          </Link>
-          <div className="space-y-3">
-            <span className="inline-flex w-fit items-center rounded-full border border-accent-lime/40 bg-accent-lime/10 px-3 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.24em] text-accent-lime">
-              Project shell
-            </span>
-            <h1 className="text-4xl font-semibold tracking-tight text-white">
-              Project unavailable
-            </h1>
-            <p className="max-w-2xl text-base leading-7 text-ink-muted">
-              This project could not be loaded or you no longer have access to it.
-            </p>
-          </div>
-        </section>
-      </main>
-    );
-  }
-
-  const { project, members } = projectQuery.data;
-  const canManageMembers = project.role === "OWNER";
-
-  return (
-    <main className="min-h-screen bg-canvas px-4 py-8 text-ink sm:px-6 sm:py-10">
-      <section className="mx-auto flex max-w-6xl flex-col gap-6">
-        <section className="rounded-[2rem] border border-frame bg-surface/90 p-8 shadow-panel backdrop-blur">
-          <Link className="text-sm text-accent-lime" to="/">
-            Back to projects
-          </Link>
-          <div className="mt-5 space-y-3">
-            <span className="inline-flex w-fit items-center rounded-full border border-accent-lime/40 bg-accent-lime/10 px-3 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.24em] text-accent-lime">
-              Project shell
-            </span>
-            <h1 className="text-4xl font-semibold tracking-tight text-white">
-              {project.name}
-            </h1>
-            <p className="max-w-3xl text-base leading-7 text-ink-muted">
-              {project.description ||
-                "Manage members and destructive settings here before the board UI lands in the next subtasks."}
-            </p>
-          </div>
-        </section>
-
-        <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-          <ProjectMembers
-            addMemberPending={addMemberMutation.isPending}
-            canManageMembers={canManageMembers}
-            currentUserId={sessionQuery.data?.user?.id}
-            errorMessage={memberError}
-            members={members}
-            onAddMember={(email) => {
-              setMemberError(null);
-              addMemberMutation.mutate(email);
-            }}
-            onRemoveMember={(userId) => {
-              setMemberError(null);
-              removeMemberMutation.mutate(userId);
-            }}
-            removePendingUserId={removeMemberMutation.isPending ? removeMemberMutation.variables ?? null : null}
-          />
-          <ProjectSettings
-            canDeleteProject={canManageMembers}
-            deletePending={deleteProjectMutation.isPending}
-            errorMessage={settingsError}
-            onDelete={() => {
-              setSettingsError(null);
-              deleteProjectMutation.mutate();
-            }}
-            project={project}
-          />
-        </div>
-      </section>
-    </main>
-  );
+  return <BoardProjectPage projectId={resolvedProjectId} />;
 }

@@ -124,7 +124,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - output: `web/src/features/projects/project-members.tsx`, `web/src/features/projects/project-settings.tsx`, `web/src/**/*.test.tsx`
     - verify: `npm test --workspace web -- projects`
     - done_when: Owners can add/remove members and delete projects with confirmation, while non-owners only see allowed controls.
-  - [ ] 5.3 Implement the Kanban board UI, task modal, subtask progress, label/assignee display, and dark responsive styling.
+  - [x] 5.3 Implement the Kanban board UI, task modal, subtask progress, label/assignee display, and dark responsive styling.
     - covers_prd: `FR-005`, `FR-006`, `FR-007`, `FR-008`, `FR-009`, `FR-010`
     - covers_tdd: `TDR-007`, `TDR-010`
     - output: `web/src/features/board/*`, `web/src/styles/theme.css`, `web/src/**/*.test.tsx`

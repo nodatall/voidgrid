@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,12 +33,57 @@ type MockProjectMember = {
   createdAt: string;
 };
 
+type MockBoardColumn = {
+  id: string;
+  projectId: string;
+  name: string;
+  accentColor: string;
+  orderKey: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type MockTaskLabel = {
+  id: string;
+  text: string;
+  color: string;
+  createdAt: string;
+};
+
+type MockBoardSubtask = {
+  id: string;
+  taskId: string;
+  title: string;
+  isCompleted: boolean;
+  orderKey: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type MockBoardTask = {
+  id: string;
+  projectId: string;
+  columnId: string;
+  createdById: string;
+  title: string;
+  description: string | null;
+  dueDate: string | null;
+  orderKey: string;
+  createdAt: string;
+  updatedAt: string;
+  labels: MockTaskLabel[];
+  assigneeIds: string[];
+  subtasks: MockBoardSubtask[];
+};
+
 type MockServerState = {
   sessionUser: MockUser | null;
   users: MockUser[];
   passwords: Record<string, string>;
   projects: MockProject[];
   projectMembers: Record<string, MockProjectMember[]>;
+  projectColumns: Record<string, MockBoardColumn[]>;
+  projectTasks: Record<string, MockBoardTask[]>;
 };
 
 function createQueryClient() {
@@ -77,6 +122,44 @@ function emptyResponse(status = 204) {
   return new Response(null, { status });
 }
 
+function nextOrderKey(index: number) {
+  return String(index + 1).padStart(4, "0");
+}
+
+function seedDefaultColumns(projectId: string): MockBoardColumn[] {
+  const createdAt = "2026-03-12T00:00:00.000Z";
+
+  return [
+    {
+      id: `${projectId}-column-1`,
+      projectId,
+      name: "To Do",
+      accentColor: "lime",
+      orderKey: nextOrderKey(0),
+      createdAt,
+      updatedAt: createdAt
+    },
+    {
+      id: `${projectId}-column-2`,
+      projectId,
+      name: "In Progress",
+      accentColor: "cyan",
+      orderKey: nextOrderKey(1),
+      createdAt,
+      updatedAt: createdAt
+    },
+    {
+      id: `${projectId}-column-3`,
+      projectId,
+      name: "Done",
+      accentColor: "violet",
+      orderKey: nextOrderKey(2),
+      createdAt,
+      updatedAt: createdAt
+    }
+  ];
+}
+
 function installFetchMock(initialState?: Partial<MockServerState>) {
   const state: MockServerState = {
     sessionUser: null,
@@ -84,8 +167,66 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
     passwords: {},
     projects: [],
     projectMembers: {},
+    projectColumns: {},
+    projectTasks: {},
     ...initialState
   };
+
+  for (const project of state.projects) {
+    state.projectColumns[project.id] ??= seedDefaultColumns(project.id);
+    state.projectTasks[project.id] ??= [];
+  }
+
+  function requireSession() {
+    if (!state.sessionUser) {
+      return jsonResponse({ error: "UNAUTHORIZED" }, 401);
+    }
+
+    return null;
+  }
+
+  function getProject(projectId: string) {
+    return state.projects.find((candidate) => candidate.id === projectId);
+  }
+
+  function getProjectMembers(projectId: string) {
+    return state.projectMembers[projectId] ?? [];
+  }
+
+  function getCurrentMembership(projectId: string) {
+    return getProjectMembers(projectId).find(
+      (member) => member.id === state.sessionUser?.id
+    );
+  }
+
+  function getProjectColumns(projectId: string) {
+    state.projectColumns[projectId] ??= seedDefaultColumns(projectId);
+    return [...state.projectColumns[projectId]].sort((left, right) =>
+      left.orderKey.localeCompare(right.orderKey)
+    );
+  }
+
+  function getProjectTasks(projectId: string) {
+    state.projectTasks[projectId] ??= [];
+    return [...state.projectTasks[projectId]].sort((left, right) => {
+      if (left.columnId !== right.columnId) {
+        return left.columnId.localeCompare(right.columnId);
+      }
+
+      return left.orderKey.localeCompare(right.orderKey);
+    });
+  }
+
+  function serializeTask(task: MockBoardTask) {
+    return {
+      ...task,
+      labels: [...task.labels],
+      assigneeIds: [...task.assigneeIds],
+      subtaskCount: task.subtasks.length,
+      completedSubtaskCount: task.subtasks.filter((subtask) => subtask.isCompleted).length,
+      subtasks: [...task.subtasks].sort((left, right) => left.orderKey.localeCompare(right.orderKey))
+    };
+  }
 
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input.toString();
@@ -150,17 +291,23 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
     }
 
     if (url === "/projects" && method === "GET") {
-      if (!state.sessionUser) {
-        return jsonResponse({ error: "UNAUTHORIZED" }, 401);
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
       }
 
       return jsonResponse({ projects: state.projects });
     }
 
     if (url === "/projects" && method === "POST") {
-      if (!state.sessionUser) {
-        return jsonResponse({ error: "UNAUTHORIZED" }, 401);
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
       }
+
+      const sessionUser = state.sessionUser!;
 
       const project = {
         id: `project-${state.projects.length + 1}`,
@@ -169,38 +316,78 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
         role: "OWNER",
         memberCount: 1,
         createdAt: "2026-03-12T00:00:00.000Z",
-        ownerId: state.sessionUser.id
+        ownerId: sessionUser.id
       };
 
       state.projects = [project, ...state.projects];
       state.projectMembers[project.id] = [
         {
-          id: state.sessionUser.id,
-          name: state.sessionUser.name,
-          email: state.sessionUser.email,
-          avatarColor: state.sessionUser.avatarColor,
+          id: sessionUser.id,
+          name: sessionUser.name,
+          email: sessionUser.email,
+          avatarColor: sessionUser.avatarColor,
           role: "OWNER",
-          createdAt: state.sessionUser.createdAt
+          createdAt: sessionUser.createdAt
         }
       ];
+      state.projectColumns[project.id] = seedDefaultColumns(project.id);
+      state.projectTasks[project.id] = [];
 
       return jsonResponse({ project }, 201);
     }
 
-    if (url.startsWith("/projects/") && method === "GET") {
-      if (!state.sessionUser) {
-        return jsonResponse({ error: "UNAUTHORIZED" }, 401);
+    const boardMatch = url.match(/^\/projects\/([^/]+)\/board$/);
+
+    if (boardMatch && method === "GET") {
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
       }
 
-      const projectId = url.split("/")[2];
-      const project = state.projects.find((candidate) => candidate.id === projectId);
+      const projectId = boardMatch[1];
+      const project = getProject(projectId);
 
       if (!project) {
         return jsonResponse({ error: "PROJECT_NOT_FOUND" }, 404);
       }
 
-      const members = state.projectMembers[projectId] ?? [];
-      const currentMember = members.find((member) => member.id === state.sessionUser?.id);
+      const members = getProjectMembers(projectId);
+      const currentMember = getCurrentMembership(projectId);
+
+      if (!currentMember) {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      return jsonResponse({
+        project: {
+          ...project,
+          role: currentMember.role
+        },
+        members,
+        columns: getProjectColumns(projectId),
+        tasks: getProjectTasks(projectId).map(serializeTask)
+      });
+    }
+
+    const projectDetailMatch = url.match(/^\/projects\/([^/]+)$/);
+
+    if (projectDetailMatch && method === "GET") {
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
+      }
+
+      const projectId = projectDetailMatch[1];
+      const project = getProject(projectId);
+
+      if (!project) {
+        return jsonResponse({ error: "PROJECT_NOT_FOUND" }, 404);
+      }
+
+      const members = getProjectMembers(projectId);
+      const currentMember = getCurrentMembership(projectId);
 
       if (!currentMember) {
         return jsonResponse({ error: "FORBIDDEN" }, 403);
@@ -214,6 +401,373 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
         },
         members
       });
+    }
+
+    const createColumnMatch = url.match(/^\/projects\/([^/]+)\/columns$/);
+
+    if (createColumnMatch && method === "POST") {
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
+      }
+
+      const projectId = createColumnMatch[1];
+      const currentMember = getCurrentMembership(projectId);
+
+      if (!currentMember) {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      const columns = getProjectColumns(projectId);
+      const column = {
+        id: `${projectId}-column-${columns.length + 1}`,
+        projectId,
+        name: body.name.trim(),
+        accentColor: body.accentColor,
+        orderKey: nextOrderKey(columns.length),
+        createdAt: "2026-03-12T00:00:00.000Z",
+        updatedAt: "2026-03-12T00:00:00.000Z"
+      };
+
+      state.projectColumns[projectId] = [...columns, column];
+
+      return jsonResponse({ column }, 201);
+    }
+
+    const updateColumnMatch = url.match(/^\/columns\/([^/]+)$/);
+
+    if (updateColumnMatch && method === "PATCH") {
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
+      }
+
+      const columnId = updateColumnMatch[1];
+      const projectId = Object.keys(state.projectColumns).find((candidateProjectId) =>
+        getProjectColumns(candidateProjectId).some((column) => column.id === columnId)
+      );
+
+      if (!projectId) {
+        return jsonResponse({ error: "COLUMN_NOT_FOUND" }, 404);
+      }
+
+      const currentMember = getCurrentMembership(projectId);
+
+      if (!currentMember) {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      state.projectColumns[projectId] = getProjectColumns(projectId).map((column) =>
+        column.id === columnId
+          ? {
+              ...column,
+              name: body.name?.trim() || column.name,
+              accentColor: body.accentColor || column.accentColor,
+              updatedAt: "2026-03-12T00:00:00.000Z"
+            }
+          : column
+      );
+
+      return jsonResponse({
+        column: state.projectColumns[projectId].find((column) => column.id === columnId)
+      });
+    }
+
+    if (updateColumnMatch && method === "DELETE") {
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
+      }
+
+      const columnId = updateColumnMatch[1];
+      const projectId = Object.keys(state.projectColumns).find((candidateProjectId) =>
+        getProjectColumns(candidateProjectId).some((column) => column.id === columnId)
+      );
+
+      if (!projectId) {
+        return jsonResponse({ error: "COLUMN_NOT_FOUND" }, 404);
+      }
+
+      const currentMember = getCurrentMembership(projectId);
+
+      if (!currentMember) {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      if (getProjectColumns(projectId).length <= 1) {
+        return jsonResponse({ error: "LAST_COLUMN_FORBIDDEN" }, 400);
+      }
+
+      if (getProjectTasks(projectId).some((task) => task.columnId === columnId)) {
+        return jsonResponse({ error: "COLUMN_NOT_EMPTY" }, 400);
+      }
+
+      state.projectColumns[projectId] = getProjectColumns(projectId).filter(
+        (column) => column.id !== columnId
+      );
+
+      return emptyResponse();
+    }
+
+    const createTaskMatch = url.match(/^\/projects\/([^/]+)\/tasks$/);
+
+    if (createTaskMatch && method === "POST") {
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
+      }
+
+      const projectId = createTaskMatch[1];
+      const currentMember = getCurrentMembership(projectId);
+
+      if (!currentMember) {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      const taskCount = getProjectTasks(projectId).length;
+      const task = {
+        id: `${projectId}-task-${taskCount + 1}`,
+        projectId,
+        columnId: body.columnId,
+        createdById: state.sessionUser!.id,
+        title: body.title.trim(),
+        description: body.description?.trim() || null,
+        dueDate: body.dueDate || null,
+        orderKey: nextOrderKey(
+          getProjectTasks(projectId).filter((task) => task.columnId === body.columnId).length
+        ),
+        createdAt: "2026-03-12T00:00:00.000Z",
+        updatedAt: "2026-03-12T00:00:00.000Z",
+        labels: (body.labels ?? []).map((label: { text: string; color: string }, index: number) => ({
+          id: `${projectId}-task-${taskCount + 1}-label-${index + 1}`,
+          text: label.text,
+          color: label.color,
+          createdAt: "2026-03-12T00:00:00.000Z"
+        })),
+        assigneeIds: [...(body.assigneeIds ?? [])],
+        subtasks: []
+      };
+
+      state.projectTasks[projectId] = [...getProjectTasks(projectId), task];
+
+      return jsonResponse({ task: serializeTask(task) }, 201);
+    }
+
+    const updateTaskMatch = url.match(/^\/tasks\/([^/]+)$/);
+
+    if (updateTaskMatch && method === "PATCH") {
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
+      }
+
+      const taskId = updateTaskMatch[1];
+      const projectId = Object.keys(state.projectTasks).find((candidateProjectId) =>
+        getProjectTasks(candidateProjectId).some((task) => task.id === taskId)
+      );
+
+      if (!projectId) {
+        return jsonResponse({ error: "TASK_NOT_FOUND" }, 404);
+      }
+
+      const currentMember = getCurrentMembership(projectId);
+
+      if (!currentMember) {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      state.projectTasks[projectId] = getProjectTasks(projectId).map((task) =>
+        task.id === taskId
+          ? {
+              ...task,
+              title: body.title?.trim() || task.title,
+              description:
+                body.description === undefined ? task.description : body.description || null,
+              dueDate: body.dueDate === undefined ? task.dueDate : body.dueDate,
+              assigneeIds: body.assigneeIds ?? task.assigneeIds,
+              labels:
+                body.labels === undefined
+                  ? task.labels
+                  : body.labels.map(
+                      (label: { text: string; color: string }, index: number) => ({
+                        id: `${task.id}-label-${index + 1}`,
+                        text: label.text,
+                        color: label.color,
+                        createdAt: "2026-03-12T00:00:00.000Z"
+                      })
+                    ),
+              updatedAt: "2026-03-12T00:00:00.000Z"
+            }
+          : task
+      );
+
+      const task = state.projectTasks[projectId].find((candidate) => candidate.id === taskId);
+
+      return jsonResponse({ task: serializeTask(task!) });
+    }
+
+    if (updateTaskMatch && method === "DELETE") {
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
+      }
+
+      const taskId = updateTaskMatch[1];
+      const projectId = Object.keys(state.projectTasks).find((candidateProjectId) =>
+        getProjectTasks(candidateProjectId).some((task) => task.id === taskId)
+      );
+
+      if (!projectId) {
+        return jsonResponse({ error: "TASK_NOT_FOUND" }, 404);
+      }
+
+      const currentMember = getCurrentMembership(projectId);
+
+      if (!currentMember) {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      state.projectTasks[projectId] = getProjectTasks(projectId).filter((task) => task.id !== taskId);
+
+      return emptyResponse();
+    }
+
+    const createSubtaskMatch = url.match(/^\/tasks\/([^/]+)\/subtasks$/);
+
+    if (createSubtaskMatch && method === "POST") {
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
+      }
+
+      const taskId = createSubtaskMatch[1];
+      const projectId = Object.keys(state.projectTasks).find((candidateProjectId) =>
+        getProjectTasks(candidateProjectId).some((task) => task.id === taskId)
+      );
+
+      if (!projectId) {
+        return jsonResponse({ error: "TASK_NOT_FOUND" }, 404);
+      }
+
+      const currentMember = getCurrentMembership(projectId);
+
+      if (!currentMember) {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      let createdSubtask: MockBoardSubtask | null = null;
+
+      state.projectTasks[projectId] = getProjectTasks(projectId).map((task) => {
+        if (task.id !== taskId) {
+          return task;
+        }
+
+        createdSubtask = {
+          id: `${taskId}-subtask-${task.subtasks.length + 1}`,
+          taskId,
+          title: body.title.trim(),
+          isCompleted: false,
+          orderKey: nextOrderKey(task.subtasks.length),
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z"
+        };
+
+        return {
+          ...task,
+          subtasks: [...task.subtasks, createdSubtask]
+        };
+      });
+
+      return jsonResponse({ subtask: createdSubtask }, 201);
+    }
+
+    const updateSubtaskMatch = url.match(/^\/subtasks\/([^/]+)$/);
+
+    if (updateSubtaskMatch && method === "PATCH") {
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
+      }
+
+      const subtaskId = updateSubtaskMatch[1];
+      const projectId = Object.keys(state.projectTasks).find((candidateProjectId) =>
+        getProjectTasks(candidateProjectId).some((task) =>
+          task.subtasks.some((subtask) => subtask.id === subtaskId)
+        )
+      );
+
+      if (!projectId) {
+        return jsonResponse({ error: "SUBTASK_NOT_FOUND" }, 404);
+      }
+
+      const currentMember = getCurrentMembership(projectId);
+
+      if (!currentMember) {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      let updatedSubtask: MockBoardSubtask | null = null;
+
+      state.projectTasks[projectId] = getProjectTasks(projectId).map((task) => ({
+        ...task,
+        subtasks: task.subtasks.map((subtask) => {
+          if (subtask.id !== subtaskId) {
+            return subtask;
+          }
+
+          updatedSubtask = {
+            ...subtask,
+            title: body.title?.trim() || subtask.title,
+            isCompleted:
+              body.isCompleted === undefined ? subtask.isCompleted : body.isCompleted,
+            updatedAt: "2026-03-12T00:00:00.000Z"
+          };
+
+          return updatedSubtask;
+        })
+      }));
+
+      return jsonResponse({ subtask: updatedSubtask });
+    }
+
+    if (updateSubtaskMatch && method === "DELETE") {
+      const sessionError = requireSession();
+
+      if (sessionError) {
+        return sessionError;
+      }
+
+      const subtaskId = updateSubtaskMatch[1];
+      const projectId = Object.keys(state.projectTasks).find((candidateProjectId) =>
+        getProjectTasks(candidateProjectId).some((task) =>
+          task.subtasks.some((subtask) => subtask.id === subtaskId)
+        )
+      );
+
+      if (!projectId) {
+        return jsonResponse({ error: "SUBTASK_NOT_FOUND" }, 404);
+      }
+
+      const currentMember = getCurrentMembership(projectId);
+
+      if (!currentMember) {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      state.projectTasks[projectId] = getProjectTasks(projectId).map((task) => ({
+        ...task,
+        subtasks: task.subtasks.filter((subtask) => subtask.id !== subtaskId)
+      }));
+
+      return emptyResponse();
     }
 
     const addMemberMatch = url.match(/^\/projects\/([^/]+)\/members$/);
@@ -319,6 +873,8 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
 
       state.projects = state.projects.filter((project) => project.id !== projectId);
       delete state.projectMembers[projectId];
+      delete state.projectColumns[projectId];
+      delete state.projectTasks[projectId];
 
       return emptyResponse();
     }
@@ -665,5 +1221,234 @@ describe("frontend auth and project routing", () => {
     expect(screen.queryByRole("button", { name: /add member/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /delete project/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /remove member/i })).not.toBeInTheDocument();
+  });
+
+  it("renders the board workspace and updates tasks through the board modal", async () => {
+    installFetchMock({
+      sessionUser: {
+        id: "user-1",
+        name: "Owner User",
+        email: "owner@voidgrid.dev",
+        avatarColor: "lime",
+        createdAt: "2026-03-12T00:00:00.000Z"
+      },
+      users: [
+        {
+          id: "user-1",
+          name: "Owner User",
+          email: "owner@voidgrid.dev",
+          avatarColor: "lime",
+          createdAt: "2026-03-12T00:00:00.000Z"
+        },
+        {
+          id: "user-2",
+          name: "Member User",
+          email: "member@voidgrid.dev",
+          avatarColor: "cyan",
+          createdAt: "2026-03-12T00:00:00.000Z"
+        }
+      ],
+      passwords: {
+        "owner@voidgrid.dev": "password123",
+        "member@voidgrid.dev": "password123"
+      },
+      projects: [
+        {
+          id: "project-1",
+          name: "Ops Migration",
+          description: "Existing workspace",
+          role: "OWNER",
+          memberCount: 2,
+          createdAt: "2026-03-12T00:00:00.000Z",
+          ownerId: "user-1"
+        }
+      ],
+      projectMembers: {
+        "project-1": [
+          {
+            id: "user-1",
+            name: "Owner User",
+            email: "owner@voidgrid.dev",
+            avatarColor: "lime",
+            role: "OWNER",
+            createdAt: "2026-03-12T00:00:00.000Z"
+          },
+          {
+            id: "user-2",
+            name: "Member User",
+            email: "member@voidgrid.dev",
+            avatarColor: "cyan",
+            role: "MEMBER",
+            createdAt: "2026-03-12T00:00:00.000Z"
+          }
+        ]
+      },
+      projectColumns: {
+        "project-1": [
+          {
+            id: "todo-column",
+            projectId: "project-1",
+            name: "To Do",
+            accentColor: "lime",
+            orderKey: "0001",
+            createdAt: "2026-03-12T00:00:00.000Z",
+            updatedAt: "2026-03-12T00:00:00.000Z"
+          },
+          {
+            id: "progress-column",
+            projectId: "project-1",
+            name: "In Progress",
+            accentColor: "cyan",
+            orderKey: "0002",
+            createdAt: "2026-03-12T00:00:00.000Z",
+            updatedAt: "2026-03-12T00:00:00.000Z"
+          }
+        ]
+      },
+      projectTasks: {
+        "project-1": [
+          {
+            id: "task-1",
+            projectId: "project-1",
+            columnId: "todo-column",
+            createdById: "user-1",
+            title: "Ship board hydration",
+            description: "Wire the first interactive board experience.",
+            dueDate: "2026-03-20",
+            orderKey: "0001",
+            createdAt: "2026-03-12T00:00:00.000Z",
+            updatedAt: "2026-03-12T00:00:00.000Z",
+            labels: [
+              {
+                id: "label-1",
+                text: "frontend",
+                color: "cyan",
+                createdAt: "2026-03-12T00:00:00.000Z"
+              }
+            ],
+            assigneeIds: ["user-2"],
+            subtasks: [
+              {
+                id: "subtask-1",
+                taskId: "task-1",
+                title: "Draft the shell",
+                isCompleted: false,
+                orderKey: "0001",
+                createdAt: "2026-03-12T00:00:00.000Z",
+                updatedAt: "2026-03-12T00:00:00.000Z"
+              }
+            ]
+          }
+        ]
+      }
+    });
+    const user = userEvent.setup();
+
+    renderRouter(["/projects/project-1"]);
+
+    expect(
+      await screen.findByRole("heading", { name: /ops migration/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/kanban board/i)).toBeInTheDocument();
+    expect(await screen.findByText(/ship board hydration/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /ship board hydration/i }));
+    await user.clear(await screen.findByLabelText(/task title/i));
+    await user.type(screen.getByLabelText(/task title/i), "Ship board workspace");
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    expect(
+      await screen.findByRole("button", { name: /ship board workspace/i })
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /ship board workspace/i }));
+    const subtaskField = (await screen.findAllByDisplayValue(/draft the shell/i))[0];
+    await user.clear(subtaskField);
+    await user.type(subtaskField, "Draft the board shell");
+    subtaskField.blur();
+
+    expect(await screen.findByDisplayValue(/draft the board shell/i)).toBeInTheDocument();
+  });
+
+  it("supports board column creation and task creation from the kanban surface", async () => {
+    installFetchMock({
+      sessionUser: {
+        id: "user-1",
+        name: "Owner User",
+        email: "owner@voidgrid.dev",
+        avatarColor: "lime",
+        createdAt: "2026-03-12T00:00:00.000Z"
+      },
+      users: [
+        {
+          id: "user-1",
+          name: "Owner User",
+          email: "owner@voidgrid.dev",
+          avatarColor: "lime",
+          createdAt: "2026-03-12T00:00:00.000Z"
+        }
+      ],
+      passwords: {
+        "owner@voidgrid.dev": "password123"
+      },
+      projects: [
+        {
+          id: "project-1",
+          name: "Release Train",
+          description: "Board-first workspace",
+          role: "OWNER",
+          memberCount: 1,
+          createdAt: "2026-03-12T00:00:00.000Z",
+          ownerId: "user-1"
+        }
+      ],
+      projectMembers: {
+        "project-1": [
+          {
+            id: "user-1",
+            name: "Owner User",
+            email: "owner@voidgrid.dev",
+            avatarColor: "lime",
+            role: "OWNER",
+            createdAt: "2026-03-12T00:00:00.000Z"
+          }
+        ]
+      }
+    });
+    const user = userEvent.setup();
+
+    renderRouter(["/projects/project-1"]);
+
+    expect(
+      await screen.findByRole("heading", { name: /release train/i })
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /add column/i }));
+    await user.type(await screen.findByPlaceholderText(/column name/i), "QA Sweep");
+    await user.selectOptions(screen.getByDisplayValue(/lime/i), "blue");
+    await user.click(screen.getByRole("button", { name: /create column/i }));
+
+    expect(await screen.findByRole("heading", { name: /qa sweep/i })).toBeInTheDocument();
+
+    const qaColumn = screen
+      .getByRole("heading", { name: /qa sweep/i })
+      .closest("section");
+
+    expect(qaColumn).not.toBeNull();
+
+    await user.click(
+      within(qaColumn as HTMLElement).getByRole("button", { name: /new task/i })
+    );
+    await user.type(await screen.findByLabelText(/task title/i), "Board QA pass");
+    await user.type(
+      screen.getByLabelText(/description/i),
+      "Capture visual evidence for the board surface."
+    );
+    await user.type(screen.getByLabelText(/labels/i), "qa");
+    await user.click(screen.getByRole("button", { name: /add label/i }));
+    await user.click(screen.getByRole("button", { name: /create task/i }));
+
+    expect(await screen.findByRole("button", { name: /board qa pass/i })).toBeInTheDocument();
+    expect(screen.getByText(/capture visual evidence/i)).toBeInTheDocument();
   });
 });
