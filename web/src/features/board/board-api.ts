@@ -94,6 +94,20 @@ export async function updateBoardColumn(
   });
 }
 
+export async function reorderBoardColumns(
+  projectId: string,
+  input: {
+    columnId: string;
+    beforeColumnId?: string | null;
+    afterColumnId?: string | null;
+  }
+) {
+  return apiRequest<{ column: BoardColumn }>(`/projects/${projectId}/columns/reorder`, {
+    method: "PATCH",
+    body: JSON.stringify(input)
+  });
+}
+
 export async function deleteBoardColumn(columnId: string) {
   return apiRequest<void>(`/columns/${columnId}`, {
     method: "DELETE"
@@ -109,6 +123,20 @@ export async function createBoardTask(projectId: string, input: TaskMutationInpu
 
 export async function updateBoardTask(taskId: string, input: Omit<TaskMutationInput, "columnId">) {
   return apiRequest<{ task: BoardTask }>(`/tasks/${taskId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input)
+  });
+}
+
+export async function moveBoardTask(
+  taskId: string,
+  input: {
+    targetColumnId: string;
+    beforeTaskId?: string | null;
+    afterTaskId?: string | null;
+  }
+) {
+  return apiRequest<{ task: BoardTask }>(`/tasks/${taskId}/move`, {
     method: "PATCH",
     body: JSON.stringify(input)
   });

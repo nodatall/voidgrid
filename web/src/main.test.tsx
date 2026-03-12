@@ -1,10 +1,37 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppRouter } from "./app/router";
+import {
+  buildBoardState,
+  getColumnReorderPayload,
+  getTaskMovePayload,
+  moveColumnPreview,
+  moveTaskPreview
+} from "./features/board/dnd/board-state";
+
+const socketHarness = vi.hoisted(() => ({
+  latestOptions: null as
+    | {
+        onHydrated: (snapshot: unknown) => void;
+        onBoardChanged: () => void;
+        onProjectDeleted: () => void;
+      }
+    | null
+}));
+
+vi.mock("./features/board/socket-client", () => ({
+  connectBoardSocket: (options: typeof socketHarness.latestOptions) => {
+    socketHarness.latestOptions = options;
+
+    return () => {
+      socketHarness.latestOptions = null;
+    };
+  }
+}));
 
 type MockUser = {
   id: string;
@@ -893,6 +920,7 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
 describe("frontend auth and project routing", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
+    socketHarness.latestOptions = null;
     window.history.replaceState({}, "", "/");
   });
 
@@ -1450,5 +1478,169 @@ describe("frontend auth and project routing", () => {
 
     expect(await screen.findByRole("button", { name: /board qa pass/i })).toBeInTheDocument();
     expect(screen.getByText(/capture visual evidence/i)).toBeInTheDocument();
+  });
+
+  it("board-dnd computes optimistic column and task reorder payloads", () => {
+    const snapshot = buildBoardState({
+      project: {
+        id: "project-1",
+        name: "Ops",
+        description: null,
+        ownerId: "user-1",
+        role: "OWNER",
+        memberCount: 1,
+        createdAt: "2026-03-12T00:00:00.000Z"
+      },
+      members: [
+        {
+          id: "user-1",
+          name: "Owner User",
+          email: "owner@voidgrid.dev",
+          avatarColor: "lime",
+          role: "OWNER",
+          createdAt: "2026-03-12T00:00:00.000Z"
+        }
+      ],
+      columns: [
+        {
+          id: "column-a",
+          projectId: "project-1",
+          name: "To Do",
+          accentColor: "lime",
+          orderKey: "0001",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z"
+        },
+        {
+          id: "column-b",
+          projectId: "project-1",
+          name: "Done",
+          accentColor: "violet",
+          orderKey: "0002",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z"
+        }
+      ],
+      tasks: [
+        {
+          id: "task-1",
+          projectId: "project-1",
+          columnId: "column-a",
+          createdById: "user-1",
+          title: "Task one",
+          description: null,
+          dueDate: null,
+          orderKey: "0001",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z",
+          labels: [],
+          assigneeIds: [],
+          subtaskCount: 0,
+          completedSubtaskCount: 0,
+          subtasks: []
+        },
+        {
+          id: "task-2",
+          projectId: "project-1",
+          columnId: "column-a",
+          createdById: "user-1",
+          title: "Task two",
+          description: null,
+          dueDate: null,
+          orderKey: "0002",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z",
+          labels: [],
+          assigneeIds: [],
+          subtaskCount: 0,
+          completedSubtaskCount: 0,
+          subtasks: []
+        }
+      ]
+    });
+
+    const reorderedColumns = moveColumnPreview(snapshot, "column-b", "column-a");
+    expect(reorderedColumns.columns.map((column) => column.id)).toEqual([
+      "column-b",
+      "column-a"
+    ]);
+    expect(getColumnReorderPayload(reorderedColumns.columns, "column-b")).toEqual({
+      columnId: "column-b",
+      beforeColumnId: "column-a",
+      afterColumnId: null
+    });
+
+    const movedTask = moveTaskPreview(snapshot, "task-2", "column-b");
+    expect(movedTask.tasks.find((task) => task.id === "task-2")?.columnId).toBe(
+      "column-b"
+    );
+    expect(getTaskMovePayload(movedTask, "task-2")).toEqual({
+      targetColumnId: "column-b",
+      beforeTaskId: null,
+      afterTaskId: null
+    });
+  });
+
+  it("board-dnd returns to the project list when the socket reports project deletion", async () => {
+    installFetchMock({
+      sessionUser: {
+        id: "user-1",
+        name: "Owner User",
+        email: "owner@voidgrid.dev",
+        avatarColor: "lime",
+        createdAt: "2026-03-12T00:00:00.000Z"
+      },
+      users: [
+        {
+          id: "user-1",
+          name: "Owner User",
+          email: "owner@voidgrid.dev",
+          avatarColor: "lime",
+          createdAt: "2026-03-12T00:00:00.000Z"
+        }
+      ],
+      passwords: {
+        "owner@voidgrid.dev": "password123"
+      },
+      projects: [
+        {
+          id: "project-1",
+          name: "Realtime Ops",
+          description: "Socket-backed board",
+          role: "OWNER",
+          memberCount: 1,
+          createdAt: "2026-03-12T00:00:00.000Z",
+          ownerId: "user-1"
+        }
+      ],
+      projectMembers: {
+        "project-1": [
+          {
+            id: "user-1",
+            name: "Owner User",
+            email: "owner@voidgrid.dev",
+            avatarColor: "lime",
+            role: "OWNER",
+            createdAt: "2026-03-12T00:00:00.000Z"
+          }
+        ]
+      }
+    });
+
+    renderRouter(["/projects/project-1"]);
+
+    expect(
+      await screen.findByRole("heading", { name: /realtime ops/i })
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      socketHarness.latestOptions?.onProjectDeleted();
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /your projects/i })
+      ).toBeInTheDocument();
+    });
   });
 });

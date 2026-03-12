@@ -11,18 +11,20 @@ import {
 export function TaskCard({
   task,
   members,
-  onOpen
+  onOpen,
+  dragging = false
 }: {
   task: BoardTask;
   members: ProjectMember[];
   onOpen: () => void;
+  dragging?: boolean;
 }) {
   const assignees = members.filter((member) => task.assigneeIds.includes(member.id));
   const dueLabel = formatDueDate(task.dueDate);
 
   return (
     <button
-      className="group flex w-full flex-col gap-4 rounded-[1.4rem] border border-frame/90 bg-canvas/95 p-4 text-left shadow-[0_22px_60px_rgba(0,0,0,0.24)] transition hover:-translate-y-0.5 hover:border-white/12 hover:bg-surface-raised/95"
+      className={`group flex w-full flex-col gap-4 rounded-[1.4rem] border border-frame/90 bg-canvas/95 p-4 text-left shadow-[0_22px_60px_rgba(0,0,0,0.24)] transition hover:-translate-y-0.5 hover:border-white/12 hover:bg-surface-raised/95 ${dragging ? "border-accent-lime/45 shadow-[0_30px_90px_rgba(143,227,136,0.15)] ring-1 ring-accent-lime/35" : ""}`}
       onClick={onOpen}
       type="button"
     >
