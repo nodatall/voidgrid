@@ -58,7 +58,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - output: `api/prisma/schema.prisma`, `api/prisma/migrations/*`, `api/prisma/seed.ts`
     - verify: `npm test --workspace api`
     - done_when: The database schema migrates successfully and project creation can seed the default columns inside one transaction.
-  - [ ] 2.2 Implement registration, login, logout, session restore, and auth middleware with hashed session tokens and secure cookie defaults.
+  - [x] 2.2 Implement registration, login, logout, session restore, and auth middleware with hashed session tokens and secure cookie defaults.
     - covers_prd: `FR-001`, `FR-012`
     - covers_tdd: `TDR-004`, `TDR-006`, `TDR-011`
     - output: `api/src/modules/auth/*`, `api/tests/auth.test.ts`

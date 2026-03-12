@@ -58,6 +58,18 @@ export async function seedDevelopmentProject() {
   });
 
   if (existingProject) {
+    await prisma.$transaction(async (tx) => {
+      await tx.projectMember.createMany({
+        skipDuplicates: true,
+        data: [
+          { projectId: existingProject.id, userId: owner.id, role: "OWNER" },
+          { projectId: existingProject.id, userId: member.id, role: "MEMBER" }
+        ]
+      });
+
+      await seedDefaultColumns(tx, existingProject.id);
+    });
+
     return existingProject;
   }
 

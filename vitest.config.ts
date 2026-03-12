@@ -7,6 +7,6 @@ export default defineConfig({
     globals: true,
     passWithNoTests: false,
     reporters: "default",
-    setupFiles: ["./web/src/test/setup.ts"]
+    setupFiles: ["./web/src/test/setup.ts", "./api/tests/setup.ts"]
   }
 });
