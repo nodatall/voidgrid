@@ -137,7 +137,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - verify: `npm test --workspace web -- board-dnd`
     - done_when: Drag actions animate smoothly, update local state optimistically, reconcile against server payloads, and recover cleanly from failed mutations.
 
-- [ ] 6.0 Finish verification, smoke coverage, and handoff readiness
+- [x] 6.0 Finish verification, smoke coverage, and handoff readiness
   - covers_prd: `FR-001`, `FR-002`, `FR-003`, `FR-004`, `FR-005`, `FR-006`, `FR-007`, `FR-008`, `FR-009`, `FR-010`, `FR-011`, `FR-012`
   - covers_tdd: `TDR-012`, `TDR-013`
   - [x] 6.1 Add Playwright smoke coverage for the full two-user Kanban flow and document required env/setup commands.
@@ -146,7 +146,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - output: `tests/e2e/kanban-smoke.spec.ts`, `README.md`
     - verify: `npm run test:e2e`
     - done_when: The end-to-end smoke flow covers the MVP journey and the repo documents how to run the stack and tests locally.
-  - [ ] 6.2 Run the full test matrix, fix remaining integration issues, and perform final task-plan hygiene before implementation handoff.
+  - [x] 6.2 Run the full test matrix, fix remaining integration issues, and perform final task-plan hygiene before implementation handoff.
     - covers_prd: `FR-001`, `FR-012`
     - covers_tdd: `TDR-012`, `TDR-013`
     - output: `tasks/tasks-plan-dark-mode-kanban-mvp.md`

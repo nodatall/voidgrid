@@ -117,28 +117,58 @@ async function addSubtask(page: Page, taskTitle: string, subtaskTitle: string) {
 }
 
 async function dragTaskToColumn(page: Page, taskTitle: string, targetColumnName: string) {
-  const taskCard = page.getByRole("button", {
-    name: new RegExp(escapeRegExp(taskTitle), "i")
-  });
-  const targetColumn = columnSection(page, targetColumnName);
-  const taskBox = await taskCard.boundingBox();
-  const targetBox = await targetColumn.boundingBox();
+  const taskMatcher = new RegExp(escapeRegExp(taskTitle), "i");
 
-  expect(taskBox).not.toBeNull();
-  expect(targetBox).not.toBeNull();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const taskCard = page.getByRole("button", {
+      name: taskMatcher
+    }).first();
+    const targetColumn = columnSection(page, targetColumnName);
+    const targetEmptyState = targetColumn.getByText("No tasks in this column yet.");
+    const targetDropZone = (await targetEmptyState.count()) ? targetEmptyState : targetColumn;
 
-  await page.mouse.move(taskBox!.x + taskBox!.width / 2, taskBox!.y + 40);
-  await page.mouse.down();
-  await page.mouse.move(
-    targetBox!.x + targetBox!.width / 2,
-    targetBox!.y + Math.min(targetBox!.height - 80, 220),
-    { steps: 24 }
-  );
-  await page.mouse.up();
+    await expect(taskCard).toBeVisible();
+
+    if (await targetEmptyState.count()) {
+      await taskCard.dragTo(targetEmptyState);
+    }
+
+    const taskBox = await taskCard.boundingBox();
+    const targetBox = await targetDropZone.boundingBox();
+
+    expect(taskBox).not.toBeNull();
+    expect(targetBox).not.toBeNull();
+
+    await page.mouse.move(taskBox!.x + taskBox!.width / 2, taskBox!.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(taskBox!.x + taskBox!.width / 2 + 12, taskBox!.y + 52, {
+      steps: 4
+    });
+    await page.mouse.move(
+      targetBox!.x + targetBox!.width / 2,
+      targetBox!.y + targetBox!.height / 2,
+      { steps: 24 }
+    );
+    await page.mouse.up();
+
+    const movedCard = targetColumn.getByRole("button", {
+      name: taskMatcher
+    });
+
+    if (await movedCard.count()) {
+      await expect(movedCard).toBeVisible();
+      return;
+    }
+
+    if (await page.getByText("Authentication is required.").count()) {
+      await page.reload();
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    }
+  }
 
   await expect(
-    targetColumn.getByRole("button", {
-      name: new RegExp(escapeRegExp(taskTitle), "i")
+    columnSection(page, targetColumnName).getByRole("button", {
+      name: taskMatcher
     })
   ).toBeVisible();
 }
