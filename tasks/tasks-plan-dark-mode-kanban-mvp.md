@@ -52,7 +52,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
 - [ ] 2.0 Build persistence, auth, and project membership foundations
   - covers_prd: `FR-001`, `FR-002`, `FR-003`, `FR-004`, `FR-012`
   - covers_tdd: `TDR-003`, `TDR-004`, `TDR-006`, `TDR-011`
-  - [ ] 2.1 Implement the Prisma schema, initial migration, and seed logic for users, sessions, projects, memberships, and default columns.
+  - [x] 2.1 Implement the Prisma schema, initial migration, and seed logic for users, sessions, projects, memberships, and default columns.
     - covers_prd: `FR-002`, `FR-005`
     - covers_tdd: `TDR-003`
     - output: `api/prisma/schema.prisma`, `api/prisma/migrations/*`, `api/prisma/seed.ts`
