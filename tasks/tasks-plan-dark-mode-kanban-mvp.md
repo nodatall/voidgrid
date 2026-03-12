@@ -33,7 +33,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
 - End-to-end coverage and final polish should run only after both the board and socket behaviors are integrated.
 
 ## Tasks
-- [ ] 1.0 Scaffold the workspace and local development foundation
+- [x] 1.0 Scaffold the workspace and local development foundation
   - covers_prd: `FR-001`, `FR-002`, `FR-009`
   - covers_tdd: `TDR-001`, `TDR-002`
   - [x] 1.1 Create the npm workspace structure, root scripts, TypeScript configs, and initial `web/` + `api/` app entrypoints.
@@ -42,7 +42,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - output: `package.json`, `web/package.json`, `api/package.json`, `web/src/main.tsx`, `api/src/server.ts`
     - verify: `npm test`
     - done_when: Root workspace installs cleanly, both apps have bootable entrypoints, and the shared test command runs without missing-script failures.
-  - [ ] 1.2 Add local infrastructure and base tooling for PostgreSQL, Tailwind theme tokens, linting, and Playwright/Vitest harnesses.
+  - [x] 1.2 Add local infrastructure and base tooling for PostgreSQL, Tailwind theme tokens, linting, and Playwright/Vitest harnesses.
     - covers_prd: `FR-009`, `FR-010`
     - covers_tdd: `TDR-001`, `TDR-012`
     - output: `docker-compose.yml`, `web/src/styles/theme.css`, `playwright.config.ts`, `vitest.config.ts`

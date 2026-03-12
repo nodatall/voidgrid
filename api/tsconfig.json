@@ -4,7 +4,11 @@
     "lib": [
       "ES2022"
     ],
-    "types": []
+    "types": [],
+    "outDir": "dist",
+    "rootDir": ".",
+    "noEmit": false,
+    "tsBuildInfoFile": "node_modules/.tmp/api.tsbuildinfo"
   },
   "include": [
     "src",
