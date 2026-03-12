@@ -7,6 +7,7 @@ import {
   rebalanceOrderKeys
 } from "../../../lib/orderKeys.js";
 import { prisma } from "../../../lib/prisma.js";
+import { emitBoardEvent } from "../events/broker.js";
 import {
   attachAuthSession,
   requireAuthenticatedUser
@@ -152,8 +153,23 @@ subtasksRouter.post("/tasks/:taskId/subtasks", async (request, response, next) =
       }
     });
 
+    const serializedSubtask = serializeSubtask(subtask);
+    const task = await prisma.task.findUniqueOrThrow({
+      where: { id: subtask.taskId },
+      select: {
+        projectId: true
+      }
+    });
+
+    emitBoardEvent(task.projectId, "subtask:changed", {
+      projectId: task.projectId,
+      taskId: subtask.taskId,
+      action: "created",
+      subtask: serializedSubtask
+    });
+
     response.status(201).json({
-      subtask: serializeSubtask(subtask)
+      subtask: serializedSubtask
     });
   } catch (error) {
     next(error);
@@ -176,8 +192,17 @@ subtasksRouter.patch("/subtasks/:subtaskId", async (request, response, next) => 
       }
     });
 
+    const serializedSubtask = serializeSubtask(updatedSubtask);
+
+    emitBoardEvent(subtask.task.projectId, "subtask:changed", {
+      projectId: subtask.task.projectId,
+      taskId: updatedSubtask.taskId,
+      action: "updated",
+      subtask: serializedSubtask
+    });
+
     response.json({
-      subtask: serializeSubtask(updatedSubtask)
+      subtask: serializedSubtask
     });
   } catch (error) {
     next(error);
@@ -320,8 +345,21 @@ subtasksRouter.patch(
         });
       }
 
+      const serializedSubtask = serializeSubtask(updatedSubtask);
+      const task = await prisma.task.findUniqueOrThrow({
+        where: { id: request.params.taskId },
+        select: { projectId: true }
+      });
+
+      emitBoardEvent(task.projectId, "subtask:changed", {
+        projectId: task.projectId,
+        taskId: request.params.taskId,
+        action: "reordered",
+        subtask: serializedSubtask
+      });
+
       response.json({
-        subtask: serializeSubtask(updatedSubtask)
+        subtask: serializedSubtask
       });
     } catch (error) {
       next(error);
@@ -338,6 +376,13 @@ subtasksRouter.delete("/subtasks/:subtaskId", async (request, response, next) =>
       where: {
         id: subtask.id
       }
+    });
+
+    emitBoardEvent(subtask.task.projectId, "subtask:changed", {
+      projectId: subtask.task.projectId,
+      taskId: subtask.taskId,
+      action: "deleted",
+      subtaskId: subtask.id
     });
 
     response.status(204).send();

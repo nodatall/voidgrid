@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { HttpError } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
+import { emitBoardEvent } from "../board/events/broker.js";
 import type { AuthSession } from "../auth/session.js";
 import { requireAuthenticatedUser, attachAuthSession } from "../auth/middleware.js";
 import { seedDefaultColumns } from "../../../prisma/seed.js";
@@ -389,6 +390,10 @@ projectsRouter.delete("/:projectId", async (request, response, next) => {
       where: {
         id: request.params.projectId
       }
+    });
+
+    emitBoardEvent(request.params.projectId, "project:deleted", {
+      projectId: request.params.projectId
     });
 
     response.status(204).send();

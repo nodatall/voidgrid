@@ -93,7 +93,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - verify: `npm test --workspace api -- subtasks`
     - done_when: Subtasks stay single-level, can be reordered and completed, and progress counts are available in API responses.
 
-- [ ] 4.0 Add realtime board synchronization on top of the stable REST model
+- [x] 4.0 Add realtime board synchronization on top of the stable REST model
   - covers_prd: `FR-004`, `FR-011`, `FR-012`
   - covers_tdd: `TDR-002`, `TDR-007`, `TDR-008`, `TDR-011`, `TDR-013`
   - [x] 4.1 Authenticate Socket.IO connections from the session cookie and implement project room join/hydrate behavior.
@@ -102,7 +102,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - output: `api/src/modules/board/socket.ts`, `api/tests/realtime-auth.test.ts`
     - verify: `npm test --workspace api -- realtime-auth`
     - done_when: Only authenticated project members can join a project room and every valid join receives a full hydrated board snapshot.
-  - [ ] 4.2 Emit post-commit board events for column, task, subtask, and project deletion changes, with integration tests for two-session sync.
+  - [x] 4.2 Emit post-commit board events for column, task, subtask, and project deletion changes, with integration tests for two-session sync.
     - covers_prd: `FR-004`, `FR-011`
     - covers_tdd: `TDR-008`, `TDR-012`, `TDR-013`
     - output: `api/src/modules/board/events/*`, `api/tests/realtime-board.test.ts`

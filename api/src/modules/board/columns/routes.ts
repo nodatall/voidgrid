@@ -4,6 +4,7 @@ import { z } from "zod";
 import { HttpError } from "../../../lib/errors.js";
 import { getOrderKeyBetween, rebalanceOrderKeys } from "../../../lib/orderKeys.js";
 import { prisma } from "../../../lib/prisma.js";
+import { emitBoardEvent } from "../events/broker.js";
 import { attachAuthSession, requireAuthenticatedUser } from "../../auth/middleware.js";
 import type { AuthSession } from "../../auth/session.js";
 
@@ -136,6 +137,11 @@ columnsRouter.post("/projects/:projectId/columns", async (request, response, nex
       }
     });
 
+    emitBoardEvent(request.params.projectId, "column:created", {
+      projectId: request.params.projectId,
+      column: serializeColumn(column)
+    });
+
     response.status(201).json({
       column: serializeColumn(column)
     });
@@ -158,6 +164,11 @@ columnsRouter.patch("/columns/:columnId", async (request, response, next) => {
         name: input.name ?? column.name,
         accentColor: input.accentColor ?? column.accentColor
       }
+    });
+
+    emitBoardEvent(updatedColumn.projectId, "column:updated", {
+      projectId: updatedColumn.projectId,
+      column: serializeColumn(updatedColumn)
     });
 
     response.json({
@@ -279,8 +290,15 @@ columnsRouter.patch(
         });
       }
 
+      const serializedColumn = serializeColumn(updatedColumn);
+
+      emitBoardEvent(request.params.projectId, "column:reordered", {
+        projectId: request.params.projectId,
+        column: serializedColumn
+      });
+
       response.json({
-        column: serializeColumn(updatedColumn)
+        column: serializedColumn
       });
     } catch (error) {
       next(error);
@@ -326,6 +344,11 @@ columnsRouter.delete("/columns/:columnId", async (request, response, next) => {
       where: {
         id: column.id
       }
+    });
+
+    emitBoardEvent(column.projectId, "column:deleted", {
+      projectId: column.projectId,
+      columnId: column.id
     });
 
     response.status(204).send();

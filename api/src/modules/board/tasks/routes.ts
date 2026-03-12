@@ -8,6 +8,7 @@ import {
   rebalanceOrderKeys
 } from "../../../lib/orderKeys.js";
 import { prisma } from "../../../lib/prisma.js";
+import { emitBoardEvent } from "../events/broker.js";
 import {
   attachAuthSession,
   requireAuthenticatedUser
@@ -530,8 +531,15 @@ tasksRouter.post("/projects/:projectId/tasks", async (request, response, next) =
       });
     });
 
+    const serializedTask = serializeTask(task);
+
+    emitBoardEvent(request.params.projectId, "task:created", {
+      projectId: request.params.projectId,
+      task: serializedTask
+    });
+
     response.status(201).json({
-      task: serializeTask(task)
+      task: serializedTask
     });
   } catch (error) {
     next(error);
@@ -623,8 +631,15 @@ tasksRouter.patch("/tasks/:taskId", async (request, response, next) => {
       });
     });
 
+    const serializedTask = serializeTask(updatedTask);
+
+    emitBoardEvent(task.projectId, "task:updated", {
+      projectId: task.projectId,
+      task: serializedTask
+    });
+
     response.json({
-      task: serializeTask(updatedTask)
+      task: serializedTask
     });
   } catch (error) {
     next(error);
@@ -766,8 +781,15 @@ tasksRouter.patch("/tasks/:taskId/move", async (request, response, next) => {
       updatedTask = await fetchTask(task.id);
     }
 
+    const serializedTask = serializeTask(updatedTask);
+
+    emitBoardEvent(task.projectId, "task:moved", {
+      projectId: task.projectId,
+      task: serializedTask
+    });
+
     response.json({
-      task: serializeTask(updatedTask)
+      task: serializedTask
     });
   } catch (error) {
     next(error);
@@ -783,6 +805,11 @@ tasksRouter.delete("/tasks/:taskId", async (request, response, next) => {
       where: {
         id: task.id
       }
+    });
+
+    emitBoardEvent(task.projectId, "task:deleted", {
+      projectId: task.projectId,
+      taskId: task.id
     });
 
     response.status(204).send();

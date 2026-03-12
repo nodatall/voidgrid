@@ -7,6 +7,11 @@ import { HttpError } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
 import { SESSION_COOKIE_NAME } from "../auth/config.js";
 import {
+  clearBoardSocketServer,
+  getProjectRoom,
+  registerBoardSocketServer
+} from "./events/broker.js";
+import {
   type AuthSession,
   resolveSessionToken
 } from "../auth/session.js";
@@ -113,10 +118,6 @@ function parseCookieHeader(cookieHeader: string | undefined) {
 
       return cookies;
     }, {});
-}
-
-function getProjectRoom(projectId: string) {
-  return `project:${projectId}`;
 }
 
 function serializeMember(member: {
@@ -331,6 +332,12 @@ export function attachBoardSocketServer(server: HttpServer) {
       origin: true,
       credentials: true
     }
+  });
+
+  registerBoardSocketServer(io);
+
+  io.on("close", () => {
+    clearBoardSocketServer();
   });
 
   io.use(async (socket, next) => {
