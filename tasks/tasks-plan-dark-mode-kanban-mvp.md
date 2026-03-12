@@ -49,7 +49,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - verify: `npm test`
     - done_when: Local Postgres can be started from the repo, the frontend theme token file exists, and test runners are wired into workspace scripts.
 
-- [ ] 2.0 Build persistence, auth, and project membership foundations
+- [x] 2.0 Build persistence, auth, and project membership foundations
   - covers_prd: `FR-001`, `FR-002`, `FR-003`, `FR-004`, `FR-012`
   - covers_tdd: `TDR-003`, `TDR-004`, `TDR-006`, `TDR-011`
   - [x] 2.1 Implement the Prisma schema, initial migration, and seed logic for users, sessions, projects, memberships, and default columns.
@@ -64,7 +64,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - output: `api/src/modules/auth/*`, `api/tests/auth.test.ts`
     - verify: `npm test --workspace api -- auth`
     - done_when: Auth endpoints pass integration coverage for register/login/logout/me and unauthorized requests are rejected consistently.
-  - [ ] 2.3 Implement project list/create/detail, owner-only member management, and owner-only project deletion endpoints.
+  - [x] 2.3 Implement project list/create/detail, owner-only member management, and owner-only project deletion endpoints.
     - covers_prd: `FR-002`, `FR-003`, `FR-004`, `FR-012`
     - covers_tdd: `TDR-003`, `TDR-006`, `TDR-011`, `TDR-013`
     - output: `api/src/modules/projects/*`, `api/tests/projects.test.ts`

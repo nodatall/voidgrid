@@ -3,6 +3,7 @@ import express from "express";
 import { ZodError } from "zod";
 
 import { authRouter } from "./modules/auth/routes.js";
+import { projectsRouter } from "./modules/projects/routes.js";
 
 export function createApp() {
   const app = express();
@@ -18,6 +19,7 @@ export function createApp() {
   });
 
   app.use("/auth", authRouter);
+  app.use("/projects", projectsRouter);
 
   app.use((error: unknown, _request: express.Request, response: express.Response, next: express.NextFunction) => {
     void next;
