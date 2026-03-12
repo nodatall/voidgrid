@@ -118,7 +118,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - output: `web/src/app/router.tsx`, `web/src/features/auth/*`, `web/src/features/projects/project-list.tsx`, `web/src/**/*.test.tsx`
     - verify: `npm test --workspace web -- auth`
     - done_when: Users can authenticate, restore sessions on reload, see their projects, and create/open a project from the SPA.
-  - [ ] 5.2 Implement owner-only member management and destructive project deletion UX from the project shell.
+  - [x] 5.2 Implement owner-only member management and destructive project deletion UX from the project shell.
     - covers_prd: `FR-003`, `FR-004`, `FR-012`
     - covers_tdd: `TDR-009`, `TDR-011`, `TDR-013`
     - output: `web/src/features/projects/project-members.tsx`, `web/src/features/projects/project-settings.tsx`, `web/src/**/*.test.tsx`

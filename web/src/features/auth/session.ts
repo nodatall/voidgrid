@@ -17,6 +17,19 @@ export type Project = {
   createdAt: string;
 };
 
+export type ProjectMember = {
+  id: string;
+  name: string;
+  email: string;
+  avatarColor: string;
+  role: string;
+  createdAt: string;
+};
+
+export type ProjectDetail = Project & {
+  ownerId: string;
+};
+
 export type ApiError = Error & {
   code?: string;
 };
@@ -74,6 +87,12 @@ export async function fetchSession() {
 
 export async function fetchProjects() {
   return apiRequest<{ projects: Project[] }>("/projects");
+}
+
+export async function fetchProjectDetail(projectId: string) {
+  return apiRequest<{ project: ProjectDetail; members: ProjectMember[] }>(
+    `/projects/${projectId}`
+  );
 }
 
 export function useSession() {

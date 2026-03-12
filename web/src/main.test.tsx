@@ -21,6 +21,16 @@ type MockProject = {
   role: string;
   memberCount: number;
   createdAt: string;
+  ownerId?: string;
+};
+
+type MockProjectMember = {
+  id: string;
+  name: string;
+  email: string;
+  avatarColor: string;
+  role: string;
+  createdAt: string;
 };
 
 type MockServerState = {
@@ -28,6 +38,7 @@ type MockServerState = {
   users: MockUser[];
   passwords: Record<string, string>;
   projects: MockProject[];
+  projectMembers: Record<string, MockProjectMember[]>;
 };
 
 function createQueryClient() {
@@ -72,6 +83,7 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
     users: [],
     passwords: {},
     projects: [],
+    projectMembers: {},
     ...initialState
   };
 
@@ -156,12 +168,159 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
         description: body.description?.trim() || null,
         role: "OWNER",
         memberCount: 1,
-        createdAt: "2026-03-12T00:00:00.000Z"
+        createdAt: "2026-03-12T00:00:00.000Z",
+        ownerId: state.sessionUser.id
       };
 
       state.projects = [project, ...state.projects];
+      state.projectMembers[project.id] = [
+        {
+          id: state.sessionUser.id,
+          name: state.sessionUser.name,
+          email: state.sessionUser.email,
+          avatarColor: state.sessionUser.avatarColor,
+          role: "OWNER",
+          createdAt: state.sessionUser.createdAt
+        }
+      ];
 
       return jsonResponse({ project }, 201);
+    }
+
+    if (url.startsWith("/projects/") && method === "GET") {
+      if (!state.sessionUser) {
+        return jsonResponse({ error: "UNAUTHORIZED" }, 401);
+      }
+
+      const projectId = url.split("/")[2];
+      const project = state.projects.find((candidate) => candidate.id === projectId);
+
+      if (!project) {
+        return jsonResponse({ error: "PROJECT_NOT_FOUND" }, 404);
+      }
+
+      const members = state.projectMembers[projectId] ?? [];
+      const currentMember = members.find((member) => member.id === state.sessionUser?.id);
+
+      if (!currentMember) {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      return jsonResponse({
+        project: {
+          ...project,
+          role: currentMember.role,
+          ownerId: project.ownerId ?? members.find((member) => member.role === "OWNER")?.id
+        },
+        members
+      });
+    }
+
+    const addMemberMatch = url.match(/^\/projects\/([^/]+)\/members$/);
+
+    if (addMemberMatch && method === "POST") {
+      if (!state.sessionUser) {
+        return jsonResponse({ error: "UNAUTHORIZED" }, 401);
+      }
+
+      const projectId = addMemberMatch[1];
+      const members = state.projectMembers[projectId] ?? [];
+      const currentMember = members.find((member) => member.id === state.sessionUser?.id);
+
+      if (currentMember?.role !== "OWNER") {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      const email = body.email.trim().toLowerCase();
+      const user = state.users.find((candidate) => candidate.email === email);
+
+      if (!user) {
+        return jsonResponse({ error: "USER_NOT_FOUND" }, 404);
+      }
+
+      if (members.some((member) => member.id === user.id)) {
+        return jsonResponse({ error: "MEMBER_EXISTS" }, 409);
+      }
+
+      const member = {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        avatarColor: user.avatarColor,
+        role: "MEMBER",
+        createdAt: user.createdAt
+      };
+
+      state.projectMembers[projectId] = [...members, member];
+      state.projects = state.projects.map((project) =>
+        project.id === projectId
+          ? {
+              ...project,
+              memberCount: project.memberCount + 1
+            }
+          : project
+      );
+
+      return jsonResponse({ member }, 201);
+    }
+
+    const removeMemberMatch = url.match(/^\/projects\/([^/]+)\/members\/([^/]+)$/);
+
+    if (removeMemberMatch && method === "DELETE") {
+      if (!state.sessionUser) {
+        return jsonResponse({ error: "UNAUTHORIZED" }, 401);
+      }
+
+      const [, projectId, userId] = removeMemberMatch;
+      const members = state.projectMembers[projectId] ?? [];
+      const currentMember = members.find((member) => member.id === state.sessionUser?.id);
+
+      if (currentMember?.role !== "OWNER") {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      const targetMember = members.find((member) => member.id === userId);
+
+      if (!targetMember) {
+        return jsonResponse({ error: "MEMBER_NOT_FOUND" }, 404);
+      }
+
+      if (targetMember.role === "OWNER") {
+        return jsonResponse({ error: "OWNER_REMOVAL_FORBIDDEN" }, 400);
+      }
+
+      state.projectMembers[projectId] = members.filter((member) => member.id !== userId);
+      state.projects = state.projects.map((project) =>
+        project.id === projectId
+          ? {
+              ...project,
+              memberCount: Math.max(1, project.memberCount - 1)
+            }
+          : project
+      );
+
+      return emptyResponse();
+    }
+
+    const deleteProjectMatch = url.match(/^\/projects\/([^/]+)$/);
+
+    if (deleteProjectMatch && method === "DELETE") {
+      if (!state.sessionUser) {
+        return jsonResponse({ error: "UNAUTHORIZED" }, 401);
+      }
+
+      const projectId = deleteProjectMatch[1];
+      const members = state.projectMembers[projectId] ?? [];
+      const currentMember = members.find((member) => member.id === state.sessionUser?.id);
+
+      if (currentMember?.role !== "OWNER") {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      state.projects = state.projects.filter((project) => project.id !== projectId);
+      delete state.projectMembers[projectId];
+
+      return emptyResponse();
     }
 
     return jsonResponse({ error: "NOT_IMPLEMENTED", url, method }, 500);
@@ -233,9 +392,22 @@ describe("frontend auth and project routing", () => {
           description: "Existing workspace",
           role: "OWNER",
           memberCount: 3,
-          createdAt: "2026-03-11T00:00:00.000Z"
+          createdAt: "2026-03-11T00:00:00.000Z",
+          ownerId: "user-1"
         }
-      ]
+      ],
+      projectMembers: {
+        "project-existing": [
+          {
+            id: "user-1",
+            name: "Grace Hopper",
+            email: "grace@voidgrid.dev",
+            avatarColor: "cyan",
+            role: "OWNER",
+            createdAt: "2026-03-12T00:00:00.000Z"
+          }
+        ]
+      }
     });
     const user = userEvent.setup();
 
@@ -280,9 +452,22 @@ describe("frontend auth and project routing", () => {
           description: null,
           role: "OWNER",
           memberCount: 1,
-          createdAt: "2026-03-12T00:00:00.000Z"
+          createdAt: "2026-03-12T00:00:00.000Z",
+          ownerId: "user-1"
         }
-      ]
+      ],
+      projectMembers: {
+        "project-1": [
+          {
+            id: "user-1",
+            name: "Linus Torvalds",
+            email: "linus@voidgrid.dev",
+            avatarColor: "lime",
+            role: "OWNER",
+            createdAt: "2026-03-12T00:00:00.000Z"
+          }
+        ]
+      }
     });
     const user = userEvent.setup();
 
@@ -331,5 +516,154 @@ describe("frontend auth and project routing", () => {
         screen.getByRole("heading", { name: /welcome back/i })
       ).toBeInTheDocument();
     });
+  });
+
+  it("shows owner-only member management and project deletion controls", async () => {
+    installFetchMock({
+      sessionUser: {
+        id: "user-1",
+        name: "Owner User",
+        email: "owner@voidgrid.dev",
+        avatarColor: "lime",
+        createdAt: "2026-03-12T00:00:00.000Z"
+      },
+      users: [
+        {
+          id: "user-1",
+          name: "Owner User",
+          email: "owner@voidgrid.dev",
+          avatarColor: "lime",
+          createdAt: "2026-03-12T00:00:00.000Z"
+        },
+        {
+          id: "user-2",
+          name: "Member User",
+          email: "member@voidgrid.dev",
+          avatarColor: "cyan",
+          createdAt: "2026-03-12T00:00:00.000Z"
+        }
+      ],
+      passwords: {
+        "owner@voidgrid.dev": "password123",
+        "member@voidgrid.dev": "password123"
+      },
+      projects: [
+        {
+          id: "project-1",
+          name: "Ops Migration",
+          description: "Existing workspace",
+          role: "OWNER",
+          memberCount: 1,
+          createdAt: "2026-03-12T00:00:00.000Z",
+          ownerId: "user-1"
+        }
+      ],
+      projectMembers: {
+        "project-1": [
+          {
+            id: "user-1",
+            name: "Owner User",
+            email: "owner@voidgrid.dev",
+            avatarColor: "lime",
+            role: "OWNER",
+            createdAt: "2026-03-12T00:00:00.000Z"
+          }
+        ]
+      }
+    });
+    const user = userEvent.setup();
+
+    renderRouter(["/projects/project-1"]);
+
+    expect(
+      await screen.findByRole("heading", { name: /ops migration/i })
+    ).toBeInTheDocument();
+
+    await user.type(
+      await screen.findByLabelText(/member email/i),
+      "member@voidgrid.dev"
+    );
+    await user.click(screen.getByRole("button", { name: /add member/i }));
+
+    expect(await screen.findByText(/member user/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /remove member/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /delete project/i }));
+    await user.click(screen.getByRole("button", { name: /confirm delete/i }));
+
+    expect(
+      await screen.findByRole("heading", { name: /your projects/i })
+    ).toBeInTheDocument();
+  });
+
+  it("hides owner-only controls from non-owner members", async () => {
+    installFetchMock({
+      sessionUser: {
+        id: "user-2",
+        name: "Member User",
+        email: "member@voidgrid.dev",
+        avatarColor: "cyan",
+        createdAt: "2026-03-12T00:00:00.000Z"
+      },
+      users: [
+        {
+          id: "user-1",
+          name: "Owner User",
+          email: "owner@voidgrid.dev",
+          avatarColor: "lime",
+          createdAt: "2026-03-12T00:00:00.000Z"
+        },
+        {
+          id: "user-2",
+          name: "Member User",
+          email: "member@voidgrid.dev",
+          avatarColor: "cyan",
+          createdAt: "2026-03-12T00:00:00.000Z"
+        }
+      ],
+      passwords: {
+        "member@voidgrid.dev": "password123"
+      },
+      projects: [
+        {
+          id: "project-1",
+          name: "Ops Migration",
+          description: "Existing workspace",
+          role: "MEMBER",
+          memberCount: 2,
+          createdAt: "2026-03-12T00:00:00.000Z",
+          ownerId: "user-1"
+        }
+      ],
+      projectMembers: {
+        "project-1": [
+          {
+            id: "user-1",
+            name: "Owner User",
+            email: "owner@voidgrid.dev",
+            avatarColor: "lime",
+            role: "OWNER",
+            createdAt: "2026-03-12T00:00:00.000Z"
+          },
+          {
+            id: "user-2",
+            name: "Member User",
+            email: "member@voidgrid.dev",
+            avatarColor: "cyan",
+            role: "MEMBER",
+            createdAt: "2026-03-12T00:00:00.000Z"
+          }
+        ]
+      }
+    });
+
+    renderRouter(["/projects/project-1"]);
+
+    expect(
+      await screen.findByRole("heading", { name: /ops migration/i })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add member/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /delete project/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /remove member/i })).not.toBeInTheDocument();
   });
 });
