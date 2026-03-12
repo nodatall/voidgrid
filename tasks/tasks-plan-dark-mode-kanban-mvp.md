@@ -96,7 +96,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
 - [ ] 4.0 Add realtime board synchronization on top of the stable REST model
   - covers_prd: `FR-004`, `FR-011`, `FR-012`
   - covers_tdd: `TDR-002`, `TDR-007`, `TDR-008`, `TDR-011`, `TDR-013`
-  - [ ] 4.1 Authenticate Socket.IO connections from the session cookie and implement project room join/hydrate behavior.
+  - [x] 4.1 Authenticate Socket.IO connections from the session cookie and implement project room join/hydrate behavior.
     - covers_prd: `FR-011`, `FR-012`
     - covers_tdd: `TDR-002`, `TDR-007`, `TDR-008`, `TDR-011`
     - output: `api/src/modules/board/socket.ts`, `api/tests/realtime-auth.test.ts`

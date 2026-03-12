@@ -78,6 +78,10 @@ export async function resolveSessionFromRequest(request: Request) {
       ? request.cookies[SESSION_COOKIE_NAME]
       : null;
 
+  return resolveSessionToken(token);
+}
+
+export async function resolveSessionToken(token: string | null) {
   if (!token) {
     return null;
   }
