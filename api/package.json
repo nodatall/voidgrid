@@ -1,0 +1,12 @@
+{
+  "name": "api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node src/server.js",
+    "build": "node --test tests/server.test.js",
+    "test": "node --test tests/server.test.js",
+    "lint": "node -e \"console.log('api lint placeholder')\""
+  }
+}

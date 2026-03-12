@@ -36,7 +36,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
 - [ ] 1.0 Scaffold the workspace and local development foundation
   - covers_prd: `FR-001`, `FR-002`, `FR-009`
   - covers_tdd: `TDR-001`, `TDR-002`
-  - [ ] 1.1 Create the npm workspace structure, root scripts, TypeScript configs, and initial `web/` + `api/` app entrypoints.
+  - [x] 1.1 Create the npm workspace structure, root scripts, TypeScript configs, and initial `web/` + `api/` app entrypoints.
     - covers_prd: `FR-001`
     - covers_tdd: `TDR-001`, `TDR-002`
     - output: `package.json`, `web/package.json`, `api/package.json`, `web/src/main.tsx`, `api/src/server.ts`

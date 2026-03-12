@@ -1,0 +1,12 @@
+{
+  "name": "web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "build": "node --test src/main.test.js",
+    "test": "node --test src/main.test.js",
+    "lint": "node -e \"console.log('web lint placeholder')\""
+  }
+}
