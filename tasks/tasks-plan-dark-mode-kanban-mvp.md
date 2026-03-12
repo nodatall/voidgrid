@@ -80,7 +80,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - output: `api/src/modules/board/columns/*`, `api/src/lib/orderKeys.ts`, `api/tests/columns.test.ts`
     - verify: `npm test --workspace api -- columns`
     - done_when: Column mutations persist stable order keys, reject invalid deletion cases, and pass reorder persistence coverage.
-  - [ ] 3.2 Add board hydration plus task create/update/delete/move endpoints, including labels and assignee membership enforcement.
+  - [x] 3.2 Add board hydration plus task create/update/delete/move endpoints, including labels and assignee membership enforcement.
     - covers_prd: `FR-006`, `FR-007`, `FR-012`
     - covers_tdd: `TDR-005`, `TDR-006`, `TDR-007`, `TDR-011`
     - output: `api/src/modules/board/tasks/*`, `api/tests/tasks.test.ts`
