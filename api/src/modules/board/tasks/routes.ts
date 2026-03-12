@@ -91,6 +91,8 @@ type SerializedTask = {
     createdAt: string;
   }>;
   assigneeIds: string[];
+  subtaskCount: number;
+  completedSubtaskCount: number;
   subtasks: Array<{
     id: string;
     title: string;
@@ -216,6 +218,9 @@ function serializeTask(task: {
       createdAt: label.createdAt.toISOString()
     })),
     assigneeIds: task.assigneeLinks.map((assignee) => assignee.userId),
+    subtaskCount: task.subtasks.length,
+    completedSubtaskCount: task.subtasks.filter((subtask) => subtask.isCompleted)
+      .length,
     subtasks: task.subtasks.map((subtask) => ({
       id: subtask.id,
       title: subtask.title,

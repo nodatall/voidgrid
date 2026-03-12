@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 
 import { authRouter } from "./modules/auth/routes.js";
 import { columnsRouter } from "./modules/board/columns/routes.js";
+import { subtasksRouter } from "./modules/board/subtasks/routes.js";
 import { tasksRouter } from "./modules/board/tasks/routes.js";
 import { projectsRouter } from "./modules/projects/routes.js";
 
@@ -24,6 +25,7 @@ export function createApp() {
   app.use("/projects", projectsRouter);
   app.use(columnsRouter);
   app.use(tasksRouter);
+  app.use(subtasksRouter);
 
   app.use((error: unknown, _request: express.Request, response: express.Response, next: express.NextFunction) => {
     void next;

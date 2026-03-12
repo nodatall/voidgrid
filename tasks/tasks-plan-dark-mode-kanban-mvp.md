@@ -71,7 +71,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - verify: `npm test --workspace api -- projects`
     - done_when: Owners can add existing users by email, remove non-owners, delete projects, and non-owners are blocked by integration tests.
 
-- [ ] 3.0 Implement board REST behavior and reorder persistence
+- [x] 3.0 Implement board REST behavior and reorder persistence
   - covers_prd: `FR-005`, `FR-006`, `FR-007`, `FR-008`, `FR-012`
   - covers_tdd: `TDR-003`, `TDR-005`, `TDR-006`, `TDR-007`, `TDR-011`, `TDR-013`
   - [x] 3.1 Add column create/update/reorder/delete services with fractional order keys and empty-column/last-column guards.
@@ -86,7 +86,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - output: `api/src/modules/board/tasks/*`, `api/tests/tasks.test.ts`
     - verify: `npm test --workspace api -- tasks`
     - done_when: The board endpoint returns full render-ready board data and task mutations persist moves, labels, due dates, and valid assignees only.
-  - [ ] 3.3 Add subtask create/update/reorder/delete behavior and expose task progress data needed by the board UI.
+  - [x] 3.3 Add subtask create/update/reorder/delete behavior and expose task progress data needed by the board UI.
     - covers_prd: `FR-007`, `FR-008`
     - covers_tdd: `TDR-005`, `TDR-007`
     - output: `api/src/modules/board/subtasks/*`, `api/tests/subtasks.test.ts`
