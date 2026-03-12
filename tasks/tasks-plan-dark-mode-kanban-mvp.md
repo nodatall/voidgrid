@@ -74,7 +74,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
 - [ ] 3.0 Implement board REST behavior and reorder persistence
   - covers_prd: `FR-005`, `FR-006`, `FR-007`, `FR-008`, `FR-012`
   - covers_tdd: `TDR-003`, `TDR-005`, `TDR-006`, `TDR-007`, `TDR-011`, `TDR-013`
-  - [ ] 3.1 Add column create/update/reorder/delete services with fractional order keys and empty-column/last-column guards.
+  - [x] 3.1 Add column create/update/reorder/delete services with fractional order keys and empty-column/last-column guards.
     - covers_prd: `FR-005`, `FR-012`
     - covers_tdd: `TDR-005`, `TDR-006`, `TDR-011`, `TDR-013`
     - output: `api/src/modules/board/columns/*`, `api/src/lib/orderKeys.ts`, `api/tests/columns.test.ts`
