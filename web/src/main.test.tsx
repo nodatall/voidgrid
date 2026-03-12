@@ -944,7 +944,7 @@ describe("frontend auth and project routing", () => {
       await screen.findByRole("heading", { name: /your projects/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/create your first project to open the board workspace/i)
+      await screen.findByText(/create your first project to open the board workspace/i)
     ).toBeInTheDocument();
   });
 

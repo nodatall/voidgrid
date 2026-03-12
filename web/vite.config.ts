@@ -9,7 +9,16 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/auth": "http://127.0.0.1:4000",
-      "/projects": "http://127.0.0.1:4000",
+      "/projects": {
+        target: "http://127.0.0.1:4000",
+        bypass: (request) => {
+          const acceptsHtml = request.headers.accept?.includes("text/html");
+
+          if (request.method === "GET" && acceptsHtml) {
+            return "/index.html";
+          }
+        }
+      },
       "/columns": "http://127.0.0.1:4000",
       "/tasks": "http://127.0.0.1:4000",
       "/subtasks": "http://127.0.0.1:4000",

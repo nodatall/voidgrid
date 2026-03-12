@@ -140,7 +140,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
 - [ ] 6.0 Finish verification, smoke coverage, and handoff readiness
   - covers_prd: `FR-001`, `FR-002`, `FR-003`, `FR-004`, `FR-005`, `FR-006`, `FR-007`, `FR-008`, `FR-009`, `FR-010`, `FR-011`, `FR-012`
   - covers_tdd: `TDR-012`, `TDR-013`
-  - [ ] 6.1 Add Playwright smoke coverage for the full two-user Kanban flow and document required env/setup commands.
+  - [x] 6.1 Add Playwright smoke coverage for the full two-user Kanban flow and document required env/setup commands.
     - covers_prd: `FR-001`, `FR-002`, `FR-003`, `FR-006`, `FR-007`, `FR-008`, `FR-010`, `FR-011`
     - covers_tdd: `TDR-012`
     - output: `tests/e2e/kanban-smoke.spec.ts`, `README.md`
