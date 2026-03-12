@@ -109,7 +109,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - verify: `npm test --workspace api -- realtime-board`
     - done_when: A second authenticated session sees board and deletion changes without refresh, and events are emitted only after successful writes.
 
-- [ ] 5.0 Build the frontend auth, project, and board experience
+- [x] 5.0 Build the frontend auth, project, and board experience
   - covers_prd: `FR-001`, `FR-002`, `FR-003`, `FR-005`, `FR-006`, `FR-007`, `FR-008`, `FR-009`, `FR-010`, `FR-011`, `FR-012`
   - covers_tdd: `TDR-002`, `TDR-007`, `TDR-009`, `TDR-010`, `TDR-011`
   - [x] 5.1 Implement routing, session bootstrap, login/register/logout, and the authenticated project list/create flow.
@@ -130,7 +130,7 @@ See `skills/shared/references/execution/task-management.md` for execution workfl
     - output: `web/src/features/board/*`, `web/src/styles/theme.css`, `web/src/**/*.test.tsx`
     - verify: `npm test --workspace web -- board`
     - done_when: The board renders columns and cards with the required dark visual language, task editing works, and the UI remains usable on small screens.
-  - [ ] 5.4 Implement optimistic column/task drag behavior, socket reconciliation, and rollback handling for failed board mutations.
+  - [x] 5.4 Implement optimistic column/task drag behavior, socket reconciliation, and rollback handling for failed board mutations.
     - covers_prd: `FR-005`, `FR-006`, `FR-010`, `FR-011`
     - covers_tdd: `TDR-009`, `TDR-010`, `TDR-013`
     - output: `web/src/features/board/dnd/*`, `web/src/features/board/socket-client.ts`, `web/src/**/*.test.tsx`

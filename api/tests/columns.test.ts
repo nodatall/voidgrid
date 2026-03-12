@@ -107,6 +107,60 @@ describe("column routes", () => {
     ).toEqual(["Ready", "To Do", "In Progress", "Done"]);
   });
 
+  it("recovers from invalid and dense order keys during create and reorder", async () => {
+    const ownerAgent = await registerUser("Owner User", "owner@voidgrid.dev");
+    const projectId = await createProject(ownerAgent, "Recovered order keys");
+    const initialColumns = await prisma.column.findMany({
+      where: { projectId },
+      orderBy: { orderKey: "asc" }
+    });
+
+    await prisma.column.update({
+      where: { id: initialColumns[0]!.id },
+      data: { orderKey: "000000001024" }
+    });
+    await prisma.column.update({
+      where: { id: initialColumns[1]!.id },
+      data: { orderKey: "000000001025" }
+    });
+    await prisma.column.update({
+      where: { id: initialColumns[2]!.id },
+      data: { orderKey: "bogus-order-key" }
+    });
+
+    const createResponse = await ownerAgent
+      .post(`/projects/${projectId}/columns`)
+      .send({
+        name: "Recovered",
+        accentColor: "amber"
+      });
+
+    expect(createResponse.status).toBe(201);
+    expect(createResponse.body.column.orderKey).toMatch(/^\d+$/);
+
+    const reorderResponse = await ownerAgent
+      .patch(`/projects/${projectId}/columns/reorder`)
+      .send({
+        columnId: createResponse.body.column.id,
+        beforeColumnId: initialColumns[0]!.id
+      });
+
+    expect(reorderResponse.status).toBe(200);
+
+    const persistedColumns = await prisma.column.findMany({
+      where: { projectId },
+      orderBy: { orderKey: "asc" }
+    });
+
+    expect(persistedColumns[0]!.id).toBe(createResponse.body.column.id);
+    expect(new Set(persistedColumns.map((column) => column.orderKey)).size).toBe(
+      persistedColumns.length
+    );
+    expect(
+      persistedColumns.every((column) => /^\d+$/.test(column.orderKey))
+    ).toBe(true);
+  });
+
   it("blocks deleting non-empty columns and the last remaining column", async () => {
     const ownerAgent = await registerUser("Owner User", "owner@voidgrid.dev");
     const projectId = await createProject(ownerAgent, "Deletion guards");

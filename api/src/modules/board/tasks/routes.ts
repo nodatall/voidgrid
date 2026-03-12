@@ -4,7 +4,9 @@ import { z } from "zod";
 
 import { HttpError } from "../../../lib/errors.js";
 import {
+  buildTemporaryOrderKey,
   getOrderKeyBetween,
+  getRebalancedOrderKey,
   rebalanceOrderKeys
 } from "../../../lib/orderKeys.js";
 import { prisma } from "../../../lib/prisma.js";
@@ -460,20 +462,55 @@ tasksRouter.post("/projects/:projectId/tasks", async (request, response, next) =
     const input = createTaskSchema.parse(request.body);
     await requireProjectMember(request.params.projectId, auth.user.id);
 
-    const [column, assigneeIds, lastTask] = await Promise.all([
+    const [column, assigneeIds, existingTasks] = await Promise.all([
       requireProjectColumn(request.params.projectId, input.columnId),
       validateAssigneeIds(request.params.projectId, input.assigneeIds),
-      prisma.task.findFirst({
+      prisma.task.findMany({
         where: {
           columnId: input.columnId
-        },
-        orderBy: {
-          orderKey: "desc"
         }
       })
     ]);
 
     const task = await prisma.$transaction(async (tx) => {
+      let nextOrderKey = getOrderKeyBetween(
+        existingTasks
+          .slice()
+          .sort((left, right) => left.orderKey.localeCompare(right.orderKey))
+          .at(-1)?.orderKey ?? null,
+        null
+      );
+
+      if (!nextOrderKey) {
+        const rebalancedTasks = rebalanceOrderKeys(existingTasks);
+
+        if (rebalancedTasks.length > 0) {
+          for (const [index, item] of rebalancedTasks.entries()) {
+            await tx.task.update({
+              where: {
+                id: item.id
+              },
+              data: {
+                orderKey: buildTemporaryOrderKey(item.id, index)
+              }
+            });
+          }
+
+          for (const item of rebalancedTasks) {
+            await tx.task.update({
+              where: {
+                id: item.id
+              },
+              data: {
+                orderKey: item.orderKey
+              }
+            });
+          }
+        }
+
+        nextOrderKey = getRebalancedOrderKey(rebalancedTasks.length);
+      }
+
       const createdTask = await tx.task.create({
         data: {
           projectId: request.params.projectId,
@@ -482,9 +519,7 @@ tasksRouter.post("/projects/:projectId/tasks", async (request, response, next) =
           title: input.title,
           description: input.description,
           dueDate: toDateOnlyValue(input.dueDate) ?? null,
-          orderKey:
-            getOrderKeyBetween(lastTask?.orderKey ?? null, null) ??
-            "000000001024"
+          orderKey: nextOrderKey
         }
       });
 
@@ -757,6 +792,25 @@ tasksRouter.patch("/tasks/:taskId/move", async (request, response, next) => {
     } else {
       const rebalancedTasks = rebalanceOrderKeys(
         reorderedTaskRefs
+      );
+
+      await prisma.$transaction(
+        rebalancedTasks.map((item, index) =>
+          prisma.task.update({
+            where: {
+              id: item.id
+            },
+            data:
+              item.id === task.id
+                ? {
+                    columnId: targetColumn.id,
+                    orderKey: buildTemporaryOrderKey(item.id, index)
+                  }
+                : {
+                    orderKey: buildTemporaryOrderKey(item.id, index)
+                  }
+          })
+        )
       );
 
       await prisma.$transaction(

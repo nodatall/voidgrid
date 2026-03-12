@@ -3,7 +3,9 @@ import { z } from "zod";
 
 import { HttpError } from "../../../lib/errors.js";
 import {
+  buildTemporaryOrderKey,
   getOrderKeyBetween,
+  getRebalancedOrderKey,
   rebalanceOrderKeys
 } from "../../../lib/orderKeys.js";
 import { prisma } from "../../../lib/prisma.js";
@@ -136,20 +138,59 @@ subtasksRouter.post("/tasks/:taskId/subtasks", async (request, response, next) =
     const input = createSubtaskSchema.parse(request.body);
     await requireTaskMember(request.params.taskId, auth.user.id);
 
-    const lastSubtask = await prisma.subtask.findFirst({
+    const existingSubtasks = await prisma.subtask.findMany({
       where: {
         taskId: request.params.taskId
-      },
-      orderBy: {
-        orderKey: "desc"
       }
     });
+
+    let nextOrderKey = getOrderKeyBetween(
+      existingSubtasks
+        .slice()
+        .sort((left, right) => left.orderKey.localeCompare(right.orderKey))
+        .at(-1)?.orderKey ?? null,
+      null
+    );
+
+    if (!nextOrderKey) {
+      const rebalancedSubtasks = rebalanceOrderKeys(existingSubtasks);
+
+      if (rebalancedSubtasks.length > 0) {
+        await prisma.$transaction(
+          rebalancedSubtasks.map((item, index) =>
+            prisma.subtask.update({
+              where: {
+                id: item.id
+              },
+              data: {
+                orderKey: buildTemporaryOrderKey(item.id, index)
+              }
+            })
+          )
+        );
+
+        await prisma.$transaction(
+          rebalancedSubtasks.map((item) =>
+            prisma.subtask.update({
+              where: {
+                id: item.id
+              },
+              data: {
+                orderKey: item.orderKey
+              }
+            })
+          )
+        );
+      }
+
+      nextOrderKey = getRebalancedOrderKey(rebalancedSubtasks.length);
+    }
 
     const subtask = await prisma.subtask.create({
       data: {
         taskId: request.params.taskId,
         title: input.title,
-        orderKey: getOrderKeyBetween(lastSubtask?.orderKey ?? null, null) ?? "000000001024"
+        orderKey: nextOrderKey
       }
     });
 
@@ -324,6 +365,19 @@ subtasksRouter.patch(
         });
       } else {
         const rebalancedSubtasks = rebalanceOrderKeys(reorderedRefs);
+
+        await prisma.$transaction(
+          rebalancedSubtasks.map((item, index) =>
+            prisma.subtask.update({
+              where: {
+                id: item.id
+              },
+              data: {
+                orderKey: buildTemporaryOrderKey(item.id, index)
+              }
+            })
+          )
+        );
 
         await prisma.$transaction(
           rebalancedSubtasks.map((item) =>

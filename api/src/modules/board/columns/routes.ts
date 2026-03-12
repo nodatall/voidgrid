@@ -2,7 +2,12 @@ import { Router } from "express";
 import { z } from "zod";
 
 import { HttpError } from "../../../lib/errors.js";
-import { getOrderKeyBetween, rebalanceOrderKeys } from "../../../lib/orderKeys.js";
+import {
+  buildTemporaryOrderKey,
+  getOrderKeyBetween,
+  getRebalancedOrderKey,
+  rebalanceOrderKeys
+} from "../../../lib/orderKeys.js";
 import { prisma } from "../../../lib/prisma.js";
 import { emitBoardEvent } from "../events/broker.js";
 import { attachAuthSession, requireAuthenticatedUser } from "../../auth/middleware.js";
@@ -119,21 +124,52 @@ columnsRouter.post("/projects/:projectId/columns", async (request, response, nex
     const auth = getRequiredAuth(response);
     await requireProjectMember(request.params.projectId, auth.user.id);
 
-    const lastColumn = await prisma.column.findFirst({
+    const existingColumns = await prisma.column.findMany({
       where: {
         projectId: request.params.projectId
-      },
-      orderBy: {
-        orderKey: "desc"
       }
     });
+
+    let nextOrderKey = getOrderKeyBetween(
+      existingColumns
+        .slice()
+        .sort((left, right) => left.orderKey.localeCompare(right.orderKey))
+        .at(-1)?.orderKey ?? null,
+      null
+    );
+
+    if (!nextOrderKey) {
+      const rebalancedColumns = rebalanceOrderKeys(existingColumns);
+
+      if (rebalancedColumns.length > 0) {
+        await prisma.$transaction(
+          rebalancedColumns.map((column, index) =>
+            prisma.column.update({
+              where: { id: column.id },
+              data: { orderKey: buildTemporaryOrderKey(column.id, index) }
+            })
+          )
+        );
+
+        await prisma.$transaction(
+          rebalancedColumns.map((column) =>
+            prisma.column.update({
+              where: { id: column.id },
+              data: { orderKey: column.orderKey }
+            })
+          )
+        );
+      }
+
+      nextOrderKey = getRebalancedOrderKey(rebalancedColumns.length);
+    }
 
     const column = await prisma.column.create({
       data: {
         projectId: request.params.projectId,
         name: input.name,
         accentColor: input.accentColor,
-        orderKey: getOrderKeyBetween(lastColumn?.orderKey ?? null, null) ?? "000000001024"
+        orderKey: nextOrderKey
       }
     });
 
@@ -271,6 +307,15 @@ columnsRouter.patch(
         });
       } else {
         const rebalancedColumns = rebalanceOrderKeys(reorderedColumns);
+
+        await prisma.$transaction(
+          rebalancedColumns.map((column, index) =>
+            prisma.column.update({
+              where: { id: column.id },
+              data: { orderKey: buildTemporaryOrderKey(column.id, index) }
+            })
+          )
+        );
 
         await prisma.$transaction(
           rebalancedColumns.map((column) =>
