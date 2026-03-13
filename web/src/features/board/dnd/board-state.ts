@@ -1,5 +1,6 @@
 import {
   type BoardColumn,
+  type BoardTask,
   type BoardSnapshot
 } from "../board-api";
 
@@ -26,26 +27,52 @@ export function getColumnTasks(snapshot: BoardSnapshot, columnId: string) {
   return sortByOrderKey(snapshot.tasks.filter((task) => task.columnId === columnId));
 }
 
-export function moveColumnPreview(
+function updateColumnTasks(
   snapshot: BoardSnapshot,
-  activeColumnId: string,
-  overColumnId: string
+  nextTasksByColumn: Map<string, BoardTask[]>
 ) {
-  if (activeColumnId === overColumnId) {
+  if (nextTasksByColumn.size === 0) {
+    return snapshot;
+  }
+
+  const changedColumnIds = new Set(nextTasksByColumn.keys());
+  const untouchedTasks = snapshot.tasks.filter((task) => !changedColumnIds.has(task.columnId));
+  const nextTasks = [...untouchedTasks];
+
+  for (const [columnId, tasks] of nextTasksByColumn.entries()) {
+    nextTasks.push(
+      ...tasks.map((task, index) => ({
+        ...task,
+        columnId,
+        orderKey: nextLocalOrderKey(index)
+      }))
+    );
+  }
+
+  return buildBoardState({
+    ...snapshot,
+    tasks: nextTasks
+  });
+}
+
+export function reorderColumnsByIndex(
+  snapshot: BoardSnapshot,
+  sourceIndex: number,
+  destinationIndex: number
+) {
+  if (sourceIndex === destinationIndex) {
     return snapshot;
   }
 
   const columns = sortByOrderKey(snapshot.columns);
-  const activeIndex = columns.findIndex((column) => column.id === activeColumnId);
-  const overIndex = columns.findIndex((column) => column.id === overColumnId);
+  const nextColumns = [...columns];
+  const [movedColumn] = nextColumns.splice(sourceIndex, 1);
 
-  if (activeIndex === -1 || overIndex === -1) {
+  if (!movedColumn) {
     return snapshot;
   }
 
-  const nextColumns = [...columns];
-  const [activeColumn] = nextColumns.splice(activeIndex, 1);
-  nextColumns.splice(overIndex, 0, activeColumn);
+  nextColumns.splice(destinationIndex, 0, movedColumn);
 
   return {
     ...snapshot,
@@ -56,65 +83,75 @@ export function moveColumnPreview(
   };
 }
 
-export function moveTaskPreview(
+export function moveTaskByLocation(
   snapshot: BoardSnapshot,
-  activeTaskId: string,
-  targetColumnId: string,
-  overTaskId?: string | null
+  taskId: string,
+  sourceColumnId: string,
+  sourceIndex: number,
+  destinationColumnId: string,
+  destinationIndex: number
 ) {
-  const activeTask = snapshot.tasks.find((task) => task.id === activeTaskId);
+  if (sourceColumnId === destinationColumnId && sourceIndex === destinationIndex) {
+    return snapshot;
+  }
+
+  const sourceTasks = getColumnTasks(snapshot, sourceColumnId);
+  const destinationTasks =
+    sourceColumnId === destinationColumnId
+      ? sourceTasks
+      : getColumnTasks(snapshot, destinationColumnId);
+  const taskAtSourceIndex = sourceTasks[sourceIndex];
+  const activeTask =
+    taskAtSourceIndex?.id === taskId
+      ? taskAtSourceIndex
+      : snapshot.tasks.find((task) => task.id === taskId);
 
   if (!activeTask) {
     return snapshot;
   }
 
-  const tasks = snapshot.tasks.filter((task) => task.id !== activeTaskId);
-  const targetColumnTasks = sortByOrderKey(
-    tasks.filter((task) => task.columnId === targetColumnId)
-  );
-  const otherTasks = tasks.filter((task) => task.columnId !== targetColumnId);
-  const insertionIndex = overTaskId
-    ? targetColumnTasks.findIndex((task) => task.id === overTaskId)
-    : targetColumnTasks.length;
+  if (sourceColumnId === destinationColumnId) {
+    const nextColumnTasks = [...sourceTasks];
+    const [movedTask] = nextColumnTasks.splice(sourceIndex, 1);
 
-  const nextTargetTasks = [...targetColumnTasks];
-  nextTargetTasks.splice(
-    insertionIndex === -1 ? nextTargetTasks.length : insertionIndex,
-    0,
-    {
-      ...activeTask,
-      columnId: targetColumnId
+    if (!movedTask) {
+      return snapshot;
     }
+
+    nextColumnTasks.splice(destinationIndex, 0, movedTask);
+
+    return updateColumnTasks(
+      snapshot,
+      new Map([[sourceColumnId, nextColumnTasks]])
+    );
+  }
+
+  const nextSourceTasks = [...sourceTasks];
+  const sourceTaskIndex = nextSourceTasks.findIndex((task) => task.id === taskId);
+
+  if (sourceTaskIndex === -1) {
+    return snapshot;
+  }
+
+  const [movedTask] = nextSourceTasks.splice(sourceTaskIndex, 1);
+
+  if (!movedTask) {
+    return snapshot;
+  }
+
+  const nextDestinationTasks = [...destinationTasks];
+  nextDestinationTasks.splice(destinationIndex, 0, {
+    ...movedTask,
+    columnId: destinationColumnId
+  });
+
+  return updateColumnTasks(
+    snapshot,
+    new Map([
+      [sourceColumnId, nextSourceTasks],
+      [destinationColumnId, nextDestinationTasks]
+    ])
   );
-
-  const nextTasks = [
-    ...otherTasks,
-    ...nextTargetTasks.map((task, index) => ({
-      ...task,
-      orderKey: nextLocalOrderKey(index)
-    }))
-  ];
-
-  const touchedColumns = new Set([activeTask.columnId, targetColumnId]);
-
-  return {
-    ...snapshot,
-    tasks: nextTasks.map((task) => {
-      if (!touchedColumns.has(task.columnId)) {
-        return task;
-      }
-
-      const columnTasks = sortByOrderKey(
-        nextTasks.filter((candidate) => candidate.columnId === task.columnId)
-      );
-      const nextIndex = columnTasks.findIndex((candidate) => candidate.id === task.id);
-
-      return {
-        ...task,
-        orderKey: nextLocalOrderKey(nextIndex)
-      };
-    })
-  };
 }
 
 export function getTaskMovePayload(snapshot: BoardSnapshot, taskId: string) {
@@ -150,8 +187,4 @@ export function getColumnReorderPayload(
     beforeColumnId: orderedColumns[index + 1]?.id ?? null,
     afterColumnId: orderedColumns[index - 1]?.id ?? null
   };
-}
-
-export function describeActiveTask(snapshot: BoardSnapshot, taskId: string) {
-  return snapshot.tasks.find((task) => task.id === taskId) ?? null;
 }

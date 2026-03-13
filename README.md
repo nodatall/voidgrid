@@ -23,10 +23,12 @@ npm install
 npm run db:up
 ```
 
-3. Export the local database URL:
+3. Create `api/.env` with the local database URL:
 
 ```bash
-export DATABASE_URL="postgresql://voidgrid:voidgrid@127.0.0.1:5432/voidgrid?schema=public&gssencmode=disable"
+cat <<'EOF' > api/.env
+DATABASE_URL="postgresql://voidgrid:voidgrid@127.0.0.1:5432/voidgrid?schema=public&gssencmode=disable"
+EOF
 ```
 
 4. Generate the Prisma client, apply migrations, and optionally seed the demo project:
@@ -55,7 +57,7 @@ This starts:
 If you prefer separate terminals:
 
 ```bash
-DATABASE_URL="postgresql://voidgrid:voidgrid@127.0.0.1:5432/voidgrid?schema=public&gssencmode=disable" npm run dev --workspace api
+npm run dev --workspace api
 npm run dev --workspace web
 ```
 

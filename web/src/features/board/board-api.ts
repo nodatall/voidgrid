@@ -68,6 +68,18 @@ export async function fetchBoardSnapshot(projectId: string) {
   return apiRequest<BoardSnapshot>(`/projects/${projectId}/board`);
 }
 
+export async function updateBoardProject(
+  projectId: string,
+  input: {
+    name: string;
+  }
+) {
+  return apiRequest<{ project: ProjectDetail }>(`/projects/${projectId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input)
+  });
+}
+
 export async function createBoardColumn(
   projectId: string,
   input: {

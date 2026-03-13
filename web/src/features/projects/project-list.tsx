@@ -11,6 +11,20 @@ import {
 } from "../auth/session";
 import { BoardProjectPage } from "../board/board-page";
 
+function PersonIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 20 20" fill="none">
+      <path
+        d="M10 10a3.25 3.25 0 1 0 0-6.5A3.25 3.25 0 0 0 10 10Zm-5.5 6.5a5.5 5.5 0 0 1 11 0"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.7"
+      />
+    </svg>
+  );
+}
+
 function Field({
   label,
   value,
@@ -26,7 +40,7 @@ function Field({
     <label className="flex flex-col gap-2 text-sm text-ink-muted">
       <span>{label}</span>
       <input
-        className="rounded-2xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
+        className="rounded-xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
@@ -46,6 +60,7 @@ export function ProjectListPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
   const createProjectMutation = useMutation({
     mutationFn: async () =>
@@ -92,53 +107,53 @@ export function ProjectListPage() {
   return (
     <main className="min-h-screen bg-canvas px-4 py-8 text-ink sm:px-6 sm:py-10">
       <section className="mx-auto flex max-w-6xl flex-col gap-6">
-        <div className="rounded-[2rem] border border-frame bg-surface/90 p-6 shadow-panel backdrop-blur sm:p-8">
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <div className="space-y-4">
-              <span className="inline-flex w-fit items-center rounded-full border border-accent-lime/40 bg-accent-lime/10 px-3 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.24em] text-accent-lime">
-                Project Workspace
-              </span>
-              <div>
-                <h1 className="text-4xl font-semibold tracking-tight text-white sm:text-5xl">
-                  Your projects
-                </h1>
-                <p className="mt-3 max-w-2xl text-base leading-7 text-ink-muted">
-                  Signed in as {user?.name}. Create a new board or open an
-                  existing project to continue the Kanban flow.
-                </p>
-              </div>
-            </div>
+        <div className="flex justify-end">
+          <div className="relative">
             <button
-              className="rounded-2xl border border-frame bg-surface-raised px-4 py-3 text-sm font-medium text-ink transition hover:border-accent-lime/60 hover:text-white"
-              onClick={() => logoutMutation.mutate()}
+              aria-label="Open account menu"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-frame bg-surface-raised/85 text-ink-muted transition hover:border-accent-lime/50 hover:bg-surface-raised hover:text-white"
+              onClick={() => setIsUserMenuOpen((current) => !current)}
               type="button"
             >
-              Log out
+              <PersonIcon />
             </button>
+            {isUserMenuOpen ? (
+              <div className="absolute right-0 top-12 z-10 w-64 rounded-xl border border-frame bg-surface/98 p-4 shadow-[0_12px_32px_rgba(0,0,0,0.2)]">
+                <p className="text-xs uppercase tracking-[0.18em] text-ink-muted">
+                  Logged in as
+                </p>
+                <p className="mt-2 text-sm font-medium text-white">{user?.name}</p>
+                <p className="mt-1 text-sm text-ink-muted">{user?.email}</p>
+                <button
+                  className="mt-4 w-full rounded-xl border border-frame bg-surface-raised/85 px-4 py-3 text-sm font-medium text-ink transition hover:border-accent-lime/60 hover:text-white"
+                  onClick={() => logoutMutation.mutate()}
+                  type="button"
+                >
+                  Log out
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-          <section className="rounded-[2rem] border border-frame bg-surface/85 p-6 shadow-panel">
+          <section className="rounded-2xl border border-frame bg-surface/85 p-6 shadow-panel">
             <div className="mb-5">
-              <p className="text-lg font-medium text-white">Project index</p>
-              <p className="mt-2 text-sm text-ink-muted">
-                Open any existing workspace or create your first project to open
-                the board shell.
-              </p>
+              <h1 className="text-3xl font-semibold tracking-tight text-white">Projects</h1>
             </div>
             {projectsQuery.isLoading ? (
               <p className="text-sm text-ink-muted">Loading projects...</p>
             ) : projects.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-frame px-4 py-5 text-sm text-ink-muted">
-                Create your first project to open the board workspace.
+              <p className="rounded-xl border border-dashed border-frame px-4 py-5 text-sm text-ink-muted">
+                No projects yet.
               </p>
             ) : (
               <div className="space-y-3">
                 {projects.map((project) => (
-                  <article
+                  <Link
                     key={project.id}
-                    className="rounded-2xl border border-frame bg-surface-raised/80 p-4"
+                    className="block rounded-xl border border-frame bg-surface-raised/80 p-4 transition hover:border-accent-lime/45 hover:bg-surface-raised"
+                    to={`/projects/${project.id}`}
                   >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div>
@@ -152,19 +167,13 @@ export function ProjectListPage() {
                         <span>{project.memberCount} members</span>
                       </div>
                     </div>
-                    <Link
-                      className="mt-4 inline-flex text-sm font-medium text-accent-lime"
-                      to={`/projects/${project.id}`}
-                    >
-                      Open {project.name}
-                    </Link>
-                  </article>
+                  </Link>
                 ))}
               </div>
             )}
           </section>
 
-          <section className="rounded-[2rem] border border-frame bg-surface-raised/90 p-6 shadow-panel">
+          <section className="rounded-2xl border border-frame bg-surface-raised/90 p-6 shadow-panel">
             <div className="mb-5">
               <p className="text-lg font-medium text-white">Create project</p>
               <p className="mt-2 text-sm text-ink-muted">
@@ -181,19 +190,19 @@ export function ProjectListPage() {
               <label className="flex flex-col gap-2 text-sm text-ink-muted">
                 <span>Description</span>
                 <textarea
-                  className="min-h-28 rounded-2xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
+                  className="min-h-28 rounded-xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
                   value={description}
                   placeholder="Optional context for the workspace."
                   onChange={(event) => setDescription(event.target.value)}
                 />
               </label>
               {errorMessage ? (
-                <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+                <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
                   {errorMessage}
                 </p>
               ) : null}
               <button
-                className="rounded-2xl bg-accent-lime px-4 py-3 text-sm font-semibold text-canvas transition hover:brightness-110 disabled:opacity-60"
+                className="rounded-xl bg-accent-lime px-4 py-3 text-sm font-semibold text-canvas transition hover:brightness-110 disabled:opacity-60"
                 disabled={createProjectMutation.isPending}
                 type="submit"
               >

@@ -15,6 +15,7 @@ type BoardSocketOptions = {
 };
 
 const boardEvents = [
+  "project:updated",
   "column:created",
   "column:updated",
   "column:reordered",

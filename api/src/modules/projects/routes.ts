@@ -16,6 +16,10 @@ const createProjectSchema = z.object({
   description: z.string().trim().max(500).optional().or(z.literal(""))
 });
 
+const updateProjectSchema = z.object({
+  name: z.string().trim().min(1).max(120)
+});
+
 const addMemberSchema = z.object({
   email: z.string().trim().toLowerCase().email()
 });
@@ -280,6 +284,49 @@ projectsRouter.get("/:projectId", async (request, response, next) => {
     response.json({
       project: serializeProjectDetail(project),
       members: members.map(serializeMember)
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+projectsRouter.patch("/:projectId", async (request, response, next) => {
+  try {
+    const input = updateProjectSchema.parse(request.body);
+    const auth = getRequiredAuth(response);
+
+    await requireProjectOwner(request.params.projectId, auth.user.id);
+
+    const project = await prisma.project.update({
+      where: {
+        id: request.params.projectId
+      },
+      data: {
+        name: input.name
+      },
+      include: {
+        memberships: {
+          where: {
+            userId: auth.user.id
+          },
+          select: {
+            role: true
+          }
+        },
+        _count: {
+          select: {
+            memberships: true
+          }
+        }
+      }
+    });
+
+    emitBoardEvent(request.params.projectId, "project:updated", {
+      projectId: request.params.projectId
+    });
+
+    response.json({
+      project: serializeProjectDetail(project)
     });
   } catch (error) {
     next(error);

@@ -1,3 +1,5 @@
+import "dotenv/config";
+
 import { fileURLToPath } from "node:url";
 
 import { PrismaClient, type Prisma } from "@prisma/client";

@@ -8,9 +8,10 @@ import { AppRouter } from "./app/router";
 import {
   buildBoardState,
   getColumnReorderPayload,
+  getColumnTasks,
   getTaskMovePayload,
-  moveColumnPreview,
-  moveTaskPreview
+  moveTaskByLocation,
+  reorderColumnsByIndex
 } from "./features/board/dnd/board-state";
 
 const socketHarness = vi.hoisted(() => ({
@@ -883,6 +884,44 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
       return emptyResponse();
     }
 
+    const updateProjectMatch = url.match(/^\/projects\/([^/]+)$/);
+
+    if (updateProjectMatch && method === "PATCH") {
+      if (!state.sessionUser) {
+        return jsonResponse({ error: "UNAUTHORIZED" }, 401);
+      }
+
+      const projectId = updateProjectMatch[1];
+      const members = state.projectMembers[projectId] ?? [];
+      const currentMember = members.find((member) => member.id === state.sessionUser?.id);
+
+      if (currentMember?.role !== "OWNER") {
+        return jsonResponse({ error: "FORBIDDEN" }, 403);
+      }
+
+      state.projects = state.projects.map((project) =>
+        project.id === projectId
+          ? {
+              ...project,
+              name: body.name.trim()
+            }
+          : project
+      );
+
+      const project = state.projects.find((candidate) => candidate.id === projectId);
+
+      if (!project) {
+        return jsonResponse({ error: "PROJECT_NOT_FOUND" }, 404);
+      }
+
+      return jsonResponse({
+        project: {
+          ...project,
+          ownerId: project.ownerId ?? currentMember.id
+        }
+      });
+    }
+
     const deleteProjectMatch = url.match(/^\/projects\/([^/]+)$/);
 
     if (deleteProjectMatch && method === "DELETE") {
@@ -941,11 +980,9 @@ describe("frontend auth and project routing", () => {
     await user.click(screen.getByRole("button", { name: /create account/i }));
 
     expect(
-      await screen.findByRole("heading", { name: /your projects/i })
+      await screen.findByRole("heading", { name: /^projects$/i })
     ).toBeInTheDocument();
-    expect(
-      await screen.findByText(/create your first project to open the board workspace/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/no projects yet/i)).toBeInTheDocument();
   });
 
   it("restores an authenticated session and allows project creation from the home route", async () => {
@@ -998,9 +1035,9 @@ describe("frontend auth and project routing", () => {
     renderRouter(["/"]);
 
     expect(
-      await screen.findByRole("heading", { name: /your projects/i })
+      await screen.findByRole("heading", { name: /^projects$/i })
     ).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /open ops migration/i })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /ops migration/i })).toBeInTheDocument();
 
     await user.type(await screen.findByLabelText(/project name/i), "Dark Launch");
     await user.type(
@@ -1010,7 +1047,7 @@ describe("frontend auth and project routing", () => {
     await user.click(screen.getByRole("button", { name: /create project/i }));
 
     expect(
-      await screen.findByRole("link", { name: /open dark launch/i })
+      await screen.findByRole("link", { name: /dark launch/i })
     ).toBeInTheDocument();
     expect(screen.getByText(/release coordination board/i)).toBeInTheDocument();
   });
@@ -1062,7 +1099,7 @@ describe("frontend auth and project routing", () => {
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
     expect(
-      await screen.findByRole("link", { name: /open kernel rewrite/i })
+      await screen.findByRole("link", { name: /kernel rewrite/i })
     ).toBeInTheDocument();
   });
 
@@ -1091,8 +1128,9 @@ describe("frontend auth and project routing", () => {
     const user = userEvent.setup();
 
     renderRouter(["/"]);
-    await screen.findByRole("heading", { name: /your projects/i });
+    await screen.findByRole("heading", { name: /^projects$/i });
 
+    await user.click(screen.getByRole("button", { name: /open account menu/i }));
     await user.click(screen.getByRole("button", { name: /log out/i }));
 
     await waitFor(() => {
@@ -1163,6 +1201,7 @@ describe("frontend auth and project routing", () => {
       await screen.findByRole("heading", { name: /ops migration/i })
     ).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: /open project members/i }));
     await user.type(
       await screen.findByLabelText(/member email/i),
       "member@voidgrid.dev"
@@ -1172,11 +1211,13 @@ describe("frontend auth and project routing", () => {
     expect(await screen.findByText(/member user/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /remove member/i })).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: /close members dialog/i }));
+    await user.click(screen.getByRole("button", { name: /ops migration/i }));
     await user.click(screen.getByRole("button", { name: /delete project/i }));
     await user.click(screen.getByRole("button", { name: /confirm delete/i }));
 
     expect(
-      await screen.findByRole("heading", { name: /your projects/i })
+      await screen.findByRole("heading", { name: /^projects$/i })
     ).toBeInTheDocument();
   });
 
@@ -1241,14 +1282,18 @@ describe("frontend auth and project routing", () => {
       }
     });
 
+    const user = userEvent.setup();
     renderRouter(["/projects/project-1"]);
 
     expect(
       await screen.findByRole("heading", { name: /ops migration/i })
     ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /open project members/i }));
     expect(screen.queryByRole("button", { name: /add member/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /delete project/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /remove member/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /close members dialog/i }));
+    await user.click(screen.getByRole("button", { name: /ops migration/i }));
+    expect(screen.queryByRole("button", { name: /delete project/i })).not.toBeInTheDocument();
   });
 
   it("renders the board workspace and updates tasks through the board modal", async () => {
@@ -1377,19 +1422,26 @@ describe("frontend auth and project routing", () => {
     expect(
       await screen.findByRole("heading", { name: /ops migration/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/kanban board/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /ops migration/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^to do$/i })).toBeInTheDocument();
+    expect(screen.getByText(/^1 cards$/i)).toBeInTheDocument();
     expect(await screen.findByText(/ship board hydration/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /ship board hydration/i }));
+    await user.click(screen.getByRole("button", { name: /ops migration/i }));
+    await user.clear(await screen.findByLabelText(/project name/i));
+    await user.type(screen.getByLabelText(/project name/i), "Ops Control");
+    await user.click(screen.getByRole("button", { name: /save project/i }));
+
+    expect(await screen.findByRole("button", { name: /ops control/i })).toBeInTheDocument();
+
+    await user.click(screen.getByText(/ship board hydration/i).closest("button") as HTMLButtonElement);
     await user.clear(await screen.findByLabelText(/task title/i));
     await user.type(screen.getByLabelText(/task title/i), "Ship board workspace");
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
-    expect(
-      await screen.findByRole("button", { name: /ship board workspace/i })
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/ship board workspace/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /ship board workspace/i }));
+    await user.click(screen.getByText(/ship board workspace/i).closest("button") as HTMLButtonElement);
     const subtaskField = (await screen.findAllByDisplayValue(/draft the shell/i))[0];
     await user.clear(subtaskField);
     await user.type(subtaskField, "Draft the board shell");
@@ -1476,8 +1528,8 @@ describe("frontend auth and project routing", () => {
     await user.click(screen.getByRole("button", { name: /add label/i }));
     await user.click(screen.getByRole("button", { name: /create task/i }));
 
-    expect(await screen.findByRole("button", { name: /board qa pass/i })).toBeInTheDocument();
-    expect(screen.getByText(/capture visual evidence/i)).toBeInTheDocument();
+    expect(await within(qaColumn as HTMLElement).findByText(/board qa pass/i)).toBeInTheDocument();
+    expect(within(qaColumn as HTMLElement).getByText(/capture visual evidence/i)).toBeInTheDocument();
   });
 
   it("board-dnd computes optimistic column and task reorder payloads", () => {
@@ -1559,7 +1611,7 @@ describe("frontend auth and project routing", () => {
       ]
     });
 
-    const reorderedColumns = moveColumnPreview(snapshot, "column-b", "column-a");
+    const reorderedColumns = reorderColumnsByIndex(snapshot, 1, 0);
     expect(reorderedColumns.columns.map((column) => column.id)).toEqual([
       "column-b",
       "column-a"
@@ -1570,7 +1622,14 @@ describe("frontend auth and project routing", () => {
       afterColumnId: null
     });
 
-    const movedTask = moveTaskPreview(snapshot, "task-2", "column-b");
+    const movedTask = moveTaskByLocation(
+      snapshot,
+      "task-2",
+      "column-a",
+      1,
+      "column-b",
+      0
+    );
     expect(movedTask.tasks.find((task) => task.id === "task-2")?.columnId).toBe(
       "column-b"
     );
@@ -1578,6 +1637,270 @@ describe("frontend auth and project routing", () => {
       targetColumnId: "column-b",
       beforeTaskId: null,
       afterTaskId: null
+    });
+  });
+
+  it("board-dnd returns the same snapshot for no-op task drops", () => {
+    const snapshot = buildBoardState({
+      project: {
+        id: "project-1",
+        name: "Shipboard",
+        description: null,
+        role: "OWNER",
+        memberCount: 1,
+        createdAt: "2026-03-12T00:00:00.000Z",
+        ownerId: "user-1"
+      },
+      members: [],
+      columns: [
+        {
+          id: "column-a",
+          projectId: "project-1",
+          name: "To Do",
+          accentColor: "lime",
+          orderKey: "0001",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z"
+        }
+      ],
+      tasks: [
+        {
+          id: "task-1",
+          projectId: "project-1",
+          columnId: "column-a",
+          createdById: "user-1",
+          title: "Task one",
+          description: null,
+          dueDate: null,
+          orderKey: "0001",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z",
+          labels: [],
+          assigneeIds: [],
+          subtaskCount: 0,
+          completedSubtaskCount: 0,
+          subtasks: []
+        },
+        {
+          id: "task-2",
+          projectId: "project-1",
+          columnId: "column-a",
+          createdById: "user-1",
+          title: "Task two",
+          description: null,
+          dueDate: null,
+          orderKey: "0002",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z",
+          labels: [],
+          assigneeIds: [],
+          subtaskCount: 0,
+          completedSubtaskCount: 0,
+          subtasks: []
+        }
+      ]
+    });
+
+    const samePositionDrop = moveTaskByLocation(
+      snapshot,
+      "task-1",
+      "column-a",
+      0,
+      "column-a",
+      0
+    );
+
+    expect(samePositionDrop).toBe(snapshot);
+  });
+
+  it("board-dnd reorders tasks within a column using source and destination indexes", () => {
+    const snapshot = buildBoardState({
+      project: {
+        id: "project-1",
+        name: "Shipboard",
+        description: null,
+        role: "OWNER",
+        memberCount: 1,
+        createdAt: "2026-03-12T00:00:00.000Z",
+        ownerId: "user-1"
+      },
+      members: [],
+      columns: [
+        {
+          id: "column-a",
+          projectId: "project-1",
+          name: "To Do",
+          accentColor: "lime",
+          orderKey: "0001",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z"
+        }
+      ],
+      tasks: [
+        {
+          id: "task-1",
+          projectId: "project-1",
+          columnId: "column-a",
+          createdById: "user-1",
+          title: "Task one",
+          description: null,
+          dueDate: null,
+          orderKey: "0001",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z",
+          labels: [],
+          assigneeIds: [],
+          subtaskCount: 0,
+          completedSubtaskCount: 0,
+          subtasks: []
+        },
+        {
+          id: "task-2",
+          projectId: "project-1",
+          columnId: "column-a",
+          createdById: "user-1",
+          title: "Task two",
+          description: null,
+          dueDate: null,
+          orderKey: "0002",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z",
+          labels: [],
+          assigneeIds: [],
+          subtaskCount: 0,
+          completedSubtaskCount: 0,
+          subtasks: []
+        }
+      ]
+    });
+
+    const reordered = moveTaskByLocation(
+      snapshot,
+      "task-2",
+      "column-a",
+      1,
+      "column-a",
+      0
+    );
+
+    expect(getColumnTasks(reordered, "column-a").map((task) => task.id)).toEqual([
+      "task-2",
+      "task-1"
+    ]);
+    expect(getTaskMovePayload(reordered, "task-2")).toEqual({
+      targetColumnId: "column-a",
+      beforeTaskId: "task-1",
+      afterTaskId: null
+    });
+  });
+
+  it("board-dnd moves tasks between columns using the destination index", () => {
+    const snapshot = buildBoardState({
+      project: {
+        id: "project-1",
+        name: "Shipboard",
+        description: null,
+        role: "OWNER",
+        memberCount: 1,
+        createdAt: "2026-03-12T00:00:00.000Z",
+        ownerId: "user-1"
+      },
+      members: [],
+      columns: [
+        {
+          id: "column-a",
+          projectId: "project-1",
+          name: "To Do",
+          accentColor: "lime",
+          orderKey: "0001",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z"
+        },
+        {
+          id: "column-b",
+          projectId: "project-1",
+          name: "Done",
+          accentColor: "cyan",
+          orderKey: "0002",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z"
+        }
+      ],
+      tasks: [
+        {
+          id: "task-1",
+          projectId: "project-1",
+          columnId: "column-a",
+          createdById: "user-1",
+          title: "Task one",
+          description: null,
+          dueDate: null,
+          orderKey: "0001",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z",
+          labels: [],
+          assigneeIds: [],
+          subtaskCount: 0,
+          completedSubtaskCount: 0,
+          subtasks: []
+        },
+        {
+          id: "task-2",
+          projectId: "project-1",
+          columnId: "column-a",
+          createdById: "user-1",
+          title: "Task two",
+          description: null,
+          dueDate: null,
+          orderKey: "0002",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z",
+          labels: [],
+          assigneeIds: [],
+          subtaskCount: 0,
+          completedSubtaskCount: 0,
+          subtasks: []
+        },
+        {
+          id: "task-3",
+          projectId: "project-1",
+          columnId: "column-b",
+          createdById: "user-1",
+          title: "Task three",
+          description: null,
+          dueDate: null,
+          orderKey: "0001",
+          createdAt: "2026-03-12T00:00:00.000Z",
+          updatedAt: "2026-03-12T00:00:00.000Z",
+          labels: [],
+          assigneeIds: [],
+          subtaskCount: 0,
+          completedSubtaskCount: 0,
+          subtasks: []
+        }
+      ]
+    });
+
+    const moved = moveTaskByLocation(
+      snapshot,
+      "task-1",
+      "column-a",
+      0,
+      "column-b",
+      1
+    );
+
+    expect(getColumnTasks(moved, "column-a").map((task) => task.id)).toEqual([
+      "task-2"
+    ]);
+    expect(getColumnTasks(moved, "column-b").map((task) => task.id)).toEqual([
+      "task-3",
+      "task-1"
+    ]);
+    expect(getTaskMovePayload(moved, "task-1")).toEqual({
+      targetColumnId: "column-b",
+      beforeTaskId: null,
+      afterTaskId: "task-3"
     });
   });
 
@@ -1639,7 +1962,7 @@ describe("frontend auth and project routing", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /your projects/i })
+        screen.getByRole("heading", { name: /^projects$/i })
       ).toBeInTheDocument();
     });
   });

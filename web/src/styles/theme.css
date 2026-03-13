@@ -8,7 +8,7 @@
   --color-ink: #e6edf3;
   --color-ink-muted: #8f9faa;
   --color-accent-lime: #8fe388;
-  --shadow-panel: 0 32px 80px rgba(0, 0, 0, 0.35);
+  --shadow-panel: 0 12px 28px rgba(0, 0, 0, 0.18);
 }
 
 :root {

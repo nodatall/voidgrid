@@ -1,44 +1,52 @@
+import {
+  forwardRef,
+  type ButtonHTMLAttributes,
+  type CSSProperties
+} from "react";
+
 import type { ProjectMember } from "../auth/session";
 import type { BoardTask } from "./board-api";
 import {
   formatDueDate,
   getAvatarClass,
   getDueDateTone,
-  getLabelClass,
   initialsForName
 } from "./board-theme";
 
-export function TaskCard({
-  task,
-  members,
-  onOpen,
-  dragging = false
-}: {
+type TaskCardProps = {
   task: BoardTask;
   members: ProjectMember[];
   onOpen: () => void;
   dragging?: boolean;
-}) {
+  className?: string;
+  style?: CSSProperties;
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick">;
+
+export const TaskCard = forwardRef<HTMLButtonElement, TaskCardProps>(function TaskCard(
+  {
+    task,
+    members,
+    onOpen,
+    dragging = false,
+    className,
+    style,
+    ...buttonProps
+  },
+  ref
+) {
   const assignees = members.filter((member) => task.assigneeIds.includes(member.id));
   const dueLabel = formatDueDate(task.dueDate);
 
   return (
     <button
-      className={`group flex w-full flex-col gap-4 rounded-[1.4rem] border border-frame/90 bg-canvas/95 p-4 text-left shadow-[0_22px_60px_rgba(0,0,0,0.24)] transition hover:-translate-y-0.5 hover:border-white/12 hover:bg-surface-raised/95 ${dragging ? "border-accent-lime/45 shadow-[0_30px_90px_rgba(143,227,136,0.15)] ring-1 ring-accent-lime/35" : ""}`}
+      {...buttonProps}
+      className={`group flex w-full flex-col gap-4 rounded-xl border border-frame/90 bg-canvas/95 p-4 text-left shadow-[0_8px_22px_rgba(0,0,0,0.16)] transition hover:-translate-y-0.5 hover:border-white/12 hover:bg-surface-raised/95 ${dragging ? "border-accent-lime/45 shadow-[0_12px_32px_rgba(143,227,136,0.12)] ring-1 ring-accent-lime/35" : ""} ${className ?? ""}`}
       onClick={onOpen}
+      ref={ref}
+      style={style}
       type="button"
     >
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {task.labels.map((label) => (
-            <span
-              key={label.id}
-              className={`rounded-full border px-2.5 py-1 text-[0.68rem] font-medium uppercase tracking-[0.18em] ${getLabelClass(label.color)}`}
-            >
-              {label.text}
-            </span>
-          ))}
-        </div>
         <div>
           <p className="text-base font-semibold tracking-tight text-white">{task.title}</p>
           {task.description ? (
@@ -57,9 +65,11 @@ export function TaskCard({
             Due {dueLabel}
           </span>
         ) : null}
-        <span className="rounded-full border border-frame bg-surface-raised/85 px-3 py-1 text-[0.7rem] font-medium uppercase tracking-[0.18em] text-ink-muted">
-          {task.completedSubtaskCount}/{task.subtaskCount} subtasks
-        </span>
+        {task.subtaskCount > 0 ? (
+          <span className="rounded-full border border-frame bg-surface-raised/85 px-3 py-1 text-[0.7rem] font-medium uppercase tracking-[0.18em] text-ink-muted">
+            {task.completedSubtaskCount}/{task.subtaskCount} subtasks
+          </span>
+        ) : null}
       </div>
 
       {assignees.length > 0 ? (
@@ -80,11 +90,7 @@ export function TaskCard({
             {assignees.map((assignee) => assignee.name).join(", ")}
           </p>
         </div>
-      ) : (
-        <p className="text-xs uppercase tracking-[0.18em] text-ink-muted">
-          Unassigned
-        </p>
-      )}
+      ) : null}
     </button>
   );
-}
+});
