@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #0a0f12;
+  --color-surface: #11181d;
+  --color-surface-raised: #182229;
+  --color-frame: #22313c;
+  --color-ink: #e6edf3;
+  --color-ink-muted: #8f9faa;
+  --color-accent-lime: #8fe388;
+  --shadow-panel: 0 12px 28px rgba(0, 0, 0, 0.18);
+}
+
+:root {
+  color: var(--color-ink);
+  background-color: var(--color-canvas);
+  font-family:
+    "Space Grotesk",
+    "Inter",
+    sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at top left, rgba(143, 227, 136, 0.12), transparent 25%),
+    radial-gradient(circle at top right, rgba(34, 211, 238, 0.08), transparent 24%),
+    linear-gradient(90deg, rgba(18, 35, 44, 0.18) 0, rgba(18, 35, 44, 0.18) 1px, transparent 1px, transparent 56px),
+    linear-gradient(180deg, #0a0f12 0%, #070b0d 100%);
+  background-size:
+    auto,
+    auto,
+    56px 56px,
+    auto;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.board-scroll {
+  scrollbar-color: rgba(143, 227, 136, 0.38) rgba(17, 24, 29, 0.35);
+  scrollbar-width: thin;
+}
+
+.board-scroll::-webkit-scrollbar {
+  height: 12px;
+}
+
+.board-scroll::-webkit-scrollbar-track {
+  background: rgba(17, 24, 29, 0.42);
+  border-radius: 999px;
+}
+
+.board-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, rgba(143, 227, 136, 0.55), rgba(34, 211, 238, 0.42));
+  border-radius: 999px;
+}
