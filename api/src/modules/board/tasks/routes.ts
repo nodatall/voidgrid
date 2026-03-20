@@ -44,6 +44,7 @@ const createTaskSchema = z.object({
     .nullable()
     .transform((value) => value || null),
   dueDate: dueDateSchema.optional().nullable(),
+  isCompleted: z.boolean().optional().default(false),
   assigneeIds: z.array(z.string().min(1)).max(20).optional().default([]),
   labels: z.array(labelSchema).max(12).optional().default([])
 });
@@ -58,6 +59,7 @@ const updateTaskSchema = z.object({
     .nullable()
     .transform((value) => (value === undefined ? undefined : value || null)),
   dueDate: dueDateSchema.optional().nullable(),
+  isCompleted: z.boolean().optional(),
   assigneeIds: z.array(z.string().min(1)).max(20).optional(),
   labels: z.array(labelSchema).max(12).optional()
 });
@@ -84,6 +86,7 @@ type SerializedTask = {
   title: string;
   description: string | null;
   dueDate: string | null;
+  isCompleted: boolean;
   orderKey: string;
   createdAt: string;
   updatedAt: string;
@@ -182,6 +185,7 @@ function serializeTask(task: {
   title: string;
   description: string | null;
   dueDate: Date | null;
+  isCompleted: boolean;
   orderKey: string;
   createdAt: Date;
   updatedAt: Date;
@@ -211,6 +215,7 @@ function serializeTask(task: {
     title: task.title,
     description: task.description,
     dueDate: task.dueDate ? task.dueDate.toISOString().slice(0, 10) : null,
+    isCompleted: task.isCompleted,
     orderKey: task.orderKey,
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.updatedAt.toISOString(),
@@ -474,11 +479,10 @@ tasksRouter.post("/projects/:projectId/tasks", async (request, response, next) =
 
     const task = await prisma.$transaction(async (tx) => {
       let nextOrderKey = getOrderKeyBetween(
+        null,
         existingTasks
           .slice()
-          .sort((left, right) => left.orderKey.localeCompare(right.orderKey))
-          .at(-1)?.orderKey ?? null,
-        null
+          .sort((left, right) => left.orderKey.localeCompare(right.orderKey))[0]?.orderKey ?? null
       );
 
       if (!nextOrderKey) {
@@ -508,7 +512,10 @@ tasksRouter.post("/projects/:projectId/tasks", async (request, response, next) =
           }
         }
 
-        nextOrderKey = getRebalancedOrderKey(rebalancedTasks.length);
+        nextOrderKey = getOrderKeyBetween(
+          null,
+          rebalancedTasks[0]?.orderKey ?? null
+        ) ?? getRebalancedOrderKey(0);
       }
 
       const createdTask = await tx.task.create({
@@ -519,6 +526,7 @@ tasksRouter.post("/projects/:projectId/tasks", async (request, response, next) =
           title: input.title,
           description: input.description,
           dueDate: toDateOnlyValue(input.dueDate) ?? null,
+          isCompleted: input.isCompleted,
           orderKey: nextOrderKey
         }
       });
@@ -603,7 +611,8 @@ tasksRouter.patch("/tasks/:taskId", async (request, response, next) => {
           dueDate:
             input.dueDate === undefined
               ? task.dueDate
-              : (toDateOnlyValue(input.dueDate) ?? null)
+              : (toDateOnlyValue(input.dueDate) ?? null),
+          isCompleted: input.isCompleted ?? task.isCompleted
         }
       });
 

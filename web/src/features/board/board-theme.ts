@@ -23,6 +23,16 @@ const accentShellClassMap: Record<AccentColor, string> = {
   blue: "border-blue-400/30 bg-blue-400/10 text-blue-100 shadow-[0_0_0_1px_rgba(96,165,250,0.08)]"
 };
 
+const accentSwatchClassMap: Record<AccentColor, string> = {
+  lime: "bg-lime-400",
+  cyan: "bg-cyan-400",
+  violet: "bg-violet-400",
+  amber: "bg-amber-400",
+  rose: "bg-rose-400",
+  orange: "bg-orange-400",
+  blue: "bg-blue-400"
+};
+
 const labelClassMap: Record<AccentColor, string> = {
   lime: "border-lime-300/35 bg-lime-400/12 text-lime-100",
   cyan: "border-cyan-300/35 bg-cyan-400/12 text-cyan-100",
@@ -63,6 +73,10 @@ export function getAccentLineClass(color: string) {
 
 export function getLabelClass(color: string) {
   return labelClassMap[(color as AccentColor) ?? "lime"] ?? labelClassMap.lime;
+}
+
+export function getAccentSwatchClass(color: string) {
+  return accentSwatchClassMap[(color as AccentColor) ?? "lime"] ?? accentSwatchClassMap.lime;
 }
 
 export function getAvatarClass(color: string) {

@@ -43,6 +43,15 @@ body {
   box-sizing: border-box;
 }
 
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
 .board-scroll {
   scrollbar-color: rgba(143, 227, 136, 0.38) rgba(17, 24, 29, 0.35);
   scrollbar-width: thin;
