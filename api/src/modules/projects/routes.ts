@@ -17,7 +17,8 @@ const createProjectSchema = z.object({
 });
 
 const updateProjectSchema = z.object({
-  name: z.string().trim().min(1).max(120)
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(500).optional().or(z.literal(""))
 });
 
 const addMemberSchema = z.object({
@@ -302,7 +303,8 @@ projectsRouter.patch("/:projectId", async (request, response, next) => {
         id: request.params.projectId
       },
       data: {
-        name: input.name
+        name: input.name,
+        description: input.description || null
       },
       include: {
         memberships: {

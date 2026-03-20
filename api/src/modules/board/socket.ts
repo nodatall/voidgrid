@@ -68,6 +68,7 @@ type HydratedBoardPayload = {
     title: string;
     description: string | null;
     dueDate: string | null;
+    isCompleted: boolean;
     orderKey: string;
     createdAt: string;
     updatedAt: string;
@@ -162,6 +163,7 @@ function serializeTask(task: {
   title: string;
   description: string | null;
   dueDate: Date | null;
+  isCompleted: boolean;
   orderKey: string;
   createdAt: Date;
   updatedAt: Date;
@@ -191,6 +193,7 @@ function serializeTask(task: {
     title: task.title,
     description: task.description,
     dueDate: task.dueDate ? task.dueDate.toISOString().slice(0, 10) : null,
+    isCompleted: task.isCompleted,
     orderKey: task.orderKey,
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.updatedAt.toISOString(),

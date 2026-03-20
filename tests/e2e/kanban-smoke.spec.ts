@@ -24,8 +24,7 @@ function projectLink(page: Page, projectName: string) {
 
 function columnSection(page: Page, columnName: string) {
   return page
-    .getByRole("heading", {
-      level: 2,
+    .getByRole("button", {
       name: columnName
     })
     .locator("xpath=ancestor::section[1]");
@@ -57,9 +56,11 @@ async function openProject(page: Page, projectName: string) {
 }
 
 async function createProject(page: Page, projectName: string) {
-  await page.getByLabel("Project name").fill(projectName);
-  await page.getByLabel("Description").fill("Playwright smoke coverage project");
   await page.getByRole("button", { name: "Create project" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Project name").fill(projectName);
+  await dialog.getByLabel("Description").fill("Playwright smoke coverage project");
+  await dialog.getByRole("button", { name: "Create project" }).click();
 
   await expect(projectLink(page, projectName)).toBeVisible();
   await openProject(page, projectName);
@@ -116,7 +117,7 @@ async function addSubtask(page: Page, taskTitle: string, subtaskTitle: string) {
   await page.getByLabel("Subtasks").fill(subtaskTitle);
   await page.getByRole("button", { name: "Add subtask" }).click();
   await expect(page.locator(`input[value="${subtaskTitle}"]`)).toBeVisible();
-  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Close task editor" }).click();
 }
 
 async function dragTaskToColumn(page: Page, taskTitle: string, targetColumnName: string) {

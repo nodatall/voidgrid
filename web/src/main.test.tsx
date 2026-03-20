@@ -96,6 +96,7 @@ type MockBoardTask = {
   title: string;
   description: string | null;
   dueDate: string | null;
+  isCompleted: boolean;
   orderKey: string;
   createdAt: string;
   updatedAt: string;
@@ -152,6 +153,15 @@ function emptyResponse(status = 204) {
 
 function nextOrderKey(index: number) {
   return String(index + 1).padStart(4, "0");
+}
+
+function orderKeyBefore(orderKey: string | null) {
+  if (!orderKey) {
+    return nextOrderKey(0);
+  }
+
+  const value = Number.parseInt(orderKey, 10);
+  return String(Math.max(0, value - 1)).padStart(4, "0");
 }
 
 function seedDefaultColumns(projectId: string): MockBoardColumn[] {
@@ -557,6 +567,9 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
       }
 
       const taskCount = getProjectTasks(projectId).length;
+      const firstColumnTask = getProjectTasks(projectId)
+        .filter((task) => task.columnId === body.columnId)
+        .sort((left, right) => left.orderKey.localeCompare(right.orderKey))[0];
       const task = {
         id: `${projectId}-task-${taskCount + 1}`,
         projectId,
@@ -565,9 +578,8 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
         title: body.title.trim(),
         description: body.description?.trim() || null,
         dueDate: body.dueDate || null,
-        orderKey: nextOrderKey(
-          getProjectTasks(projectId).filter((task) => task.columnId === body.columnId).length
-        ),
+        isCompleted: body.isCompleted ?? false,
+        orderKey: orderKeyBefore(firstColumnTask?.orderKey ?? null),
         createdAt: "2026-03-12T00:00:00.000Z",
         updatedAt: "2026-03-12T00:00:00.000Z",
         labels: (body.labels ?? []).map((label: { text: string; color: string }, index: number) => ({
@@ -617,6 +629,8 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
               description:
                 body.description === undefined ? task.description : body.description || null,
               dueDate: body.dueDate === undefined ? task.dueDate : body.dueDate,
+              isCompleted:
+                body.isCompleted === undefined ? task.isCompleted : body.isCompleted,
               assigneeIds: body.assigneeIds ?? task.assigneeIds,
               labels:
                 body.labels === undefined
@@ -903,7 +917,8 @@ function installFetchMock(initialState?: Partial<MockServerState>) {
         project.id === projectId
           ? {
               ...project,
-              name: body.name.trim()
+              name: body.name.trim(),
+              description: body.description?.trim() ? body.description.trim() : null
             }
           : project
       );
@@ -1035,21 +1050,26 @@ describe("frontend auth and project routing", () => {
     renderRouter(["/"]);
 
     expect(
-      await screen.findByRole("heading", { name: /^projects$/i })
+      await screen.findByRole("heading", { name: /ops migration/i })
     ).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /ops migration/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /open project switcher/i }));
 
-    await user.type(await screen.findByLabelText(/project name/i), "Dark Launch");
+    const projectSwitcher = await screen.findByRole("dialog");
+    await user.click(
+      within(projectSwitcher).getByRole("button", { name: /show create project form/i })
+    );
+    await user.type(within(projectSwitcher).getByLabelText(/project name/i), "Dark Launch");
     await user.type(
-      await screen.findByLabelText(/description/i),
+      within(projectSwitcher).getByLabelText(/description/i),
       "Release coordination board"
     );
-    await user.click(screen.getByRole("button", { name: /create project/i }));
+    await user.click(
+      within(projectSwitcher).getByRole("button", { name: /^create project$/i })
+    );
 
     expect(
-      await screen.findByRole("link", { name: /dark launch/i })
+      await screen.findByRole("heading", { name: /dark launch/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/release coordination board/i)).toBeInTheDocument();
   });
 
   it("logs in an existing user from the login route and shows project navigation", async () => {
@@ -1099,7 +1119,7 @@ describe("frontend auth and project routing", () => {
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
     expect(
-      await screen.findByRole("link", { name: /kernel rewrite/i })
+      await screen.findByRole("heading", { name: /kernel rewrite/i })
     ).toBeInTheDocument();
   });
 
@@ -1123,14 +1143,36 @@ describe("frontend auth and project routing", () => {
       ],
       passwords: {
         "margaret@voidgrid.dev": "password123"
+      },
+      projects: [
+        {
+          id: "project-1",
+          name: "Flight Deck",
+          description: null,
+          role: "OWNER",
+          memberCount: 1,
+          createdAt: "2026-03-12T00:00:00.000Z",
+          ownerId: "user-1"
+        }
+      ],
+      projectMembers: {
+        "project-1": [
+          {
+            id: "user-1",
+            name: "Margaret Hamilton",
+            email: "margaret@voidgrid.dev",
+            avatarColor: "amber",
+            role: "OWNER",
+            createdAt: "2026-03-12T00:00:00.000Z"
+          }
+        ]
       }
     });
     const user = userEvent.setup();
 
     renderRouter(["/"]);
-    await screen.findByRole("heading", { name: /^projects$/i });
+    await screen.findByRole("heading", { name: /flight deck/i });
 
-    await user.click(screen.getByRole("button", { name: /open account menu/i }));
     await user.click(screen.getByRole("button", { name: /log out/i }));
 
     await waitFor(() => {
@@ -1211,7 +1253,7 @@ describe("frontend auth and project routing", () => {
     expect(await screen.findByText(/member user/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /remove member/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /close members dialog/i }));
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: /ops migration/i }));
     await user.click(screen.getByRole("button", { name: /delete project/i }));
     await user.click(screen.getByRole("button", { name: /confirm delete/i }));
@@ -1291,7 +1333,7 @@ describe("frontend auth and project routing", () => {
     await user.click(screen.getByRole("button", { name: /open project members/i }));
     expect(screen.queryByRole("button", { name: /add member/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /remove member/i })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /close members dialog/i }));
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: /ops migration/i }));
     expect(screen.queryByRole("button", { name: /delete project/i })).not.toBeInTheDocument();
   });
@@ -1388,6 +1430,7 @@ describe("frontend auth and project routing", () => {
             title: "Ship board hydration",
             description: "Wire the first interactive board experience.",
             dueDate: "2026-03-20",
+            isCompleted: false,
             orderKey: "0001",
             createdAt: "2026-03-12T00:00:00.000Z",
             updatedAt: "2026-03-12T00:00:00.000Z",
@@ -1423,16 +1466,43 @@ describe("frontend auth and project routing", () => {
       await screen.findByRole("heading", { name: /ops migration/i })
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /ops migration/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /^to do$/i })).toBeInTheDocument();
-    expect(screen.getByText(/^1 cards$/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^to do$/i })).toBeInTheDocument();
     expect(await screen.findByText(/ship board hydration/i)).toBeInTheDocument();
+    const completionToggle = screen.getByRole("checkbox", {
+      name: /mark ship board hydration complete/i
+    });
+    await user.click(completionToggle);
+    expect(
+      await screen.findByRole("checkbox", { name: /mark ship board hydration incomplete/i })
+    ).toHaveAttribute("aria-checked", "true");
 
     await user.click(screen.getByRole("button", { name: /ops migration/i }));
-    await user.clear(await screen.findByLabelText(/project name/i));
-    await user.type(screen.getByLabelText(/project name/i), "Ops Control");
-    await user.click(screen.getByRole("button", { name: /save project/i }));
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /ops migration/i }));
+    const reopenedProjectDialog = await screen.findByRole("dialog");
+    await user.click(within(reopenedProjectDialog).getByRole("button", { name: /ops migration/i }));
+    const projectNameInput = within(reopenedProjectDialog).getByLabelText(/project name/i);
+    await user.clear(projectNameInput);
+    await user.type(projectNameInput, "Ops Control");
+    await user.clear(within(reopenedProjectDialog).getByLabelText(/description/i));
+    await user.type(
+      within(reopenedProjectDialog).getByLabelText(/description/i),
+      "Control room for the release board."
+    );
+    await user.click(within(reopenedProjectDialog).getByRole("button", { name: /save project/i }));
 
     expect(await screen.findByRole("button", { name: /ops control/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /ops control/i }));
+    const updatedProjectDialog = await screen.findByRole("dialog");
+    expect(within(updatedProjectDialog).getByLabelText(/description/i)).toHaveValue(
+      "Control room for the release board."
+    );
+    await user.click(within(updatedProjectDialog).getByRole("button", { name: /cancel/i }));
 
     await user.click(screen.getByText(/ship board hydration/i).closest("button") as HTMLButtonElement);
     await user.clear(await screen.findByLabelText(/task title/i));
@@ -1504,14 +1574,19 @@ describe("frontend auth and project routing", () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /add column/i }));
-    await user.type(await screen.findByPlaceholderText(/column name/i), "QA Sweep");
-    await user.selectOptions(screen.getByDisplayValue(/lime/i), "blue");
-    await user.click(screen.getByRole("button", { name: /create column/i }));
+    const createColumnDialog = await screen.findByRole("dialog");
+    await user.type(within(createColumnDialog).getByPlaceholderText(/column name/i), "QA Sweep");
+    await user.click(
+      within(createColumnDialog).getByRole("button", { name: /use column color blue/i })
+    );
+    await user.click(
+      within(createColumnDialog).getByRole("button", { name: /^create column$/i })
+    );
 
-    expect(await screen.findByRole("heading", { name: /qa sweep/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^qa sweep$/i })).toBeInTheDocument();
 
     const qaColumn = screen
-      .getByRole("heading", { name: /qa sweep/i })
+      .getByRole("button", { name: /^qa sweep$/i })
       .closest("section");
 
     expect(qaColumn).not.toBeNull();
@@ -1519,17 +1594,55 @@ describe("frontend auth and project routing", () => {
     await user.click(
       within(qaColumn as HTMLElement).getByRole("button", { name: /new task/i })
     );
-    await user.type(await screen.findByLabelText(/task title/i), "Board QA pass");
+    await user.click(within(qaColumn as HTMLElement).getByRole("button", { name: /assign task/i }));
+    await user.click(within(qaColumn as HTMLElement).getByRole("button", { name: /assign owner user/i }));
+    await user.click(within(qaColumn as HTMLElement).getByRole("button", { name: /set due date/i }));
+    await user.type(
+      within(qaColumn as HTMLElement).getByLabelText(/due date for qa sweep/i),
+      "2026-03-20"
+    );
+    await user.type(
+      within(qaColumn as HTMLElement).getByLabelText(/task name for qa sweep/i),
+      "Board QA pass{enter}"
+    );
+
+    expect(await within(qaColumn as HTMLElement).findByText(/board qa pass/i)).toBeInTheDocument();
+    expect(
+      within(qaColumn as HTMLElement).getByRole("checkbox", { name: /mark board qa pass complete/i })
+    ).toBeInTheDocument();
+    expect(within(qaColumn as HTMLElement).getByLabelText(/owner user/i)).toBeInTheDocument();
+    expect(within(qaColumn as HTMLElement).getByText(/due mar 20/i)).toBeInTheDocument();
+
+    await user.click(
+      within(qaColumn as HTMLElement).getByText(/board qa pass/i).closest("button") as HTMLButtonElement
+    );
     await user.type(
       screen.getByLabelText(/description/i),
       "Capture visual evidence for the board surface."
     );
     await user.type(screen.getByLabelText(/labels/i), "qa");
     await user.click(screen.getByRole("button", { name: /add label/i }));
-    await user.click(screen.getByRole("button", { name: /create task/i }));
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
 
-    expect(await within(qaColumn as HTMLElement).findByText(/board qa pass/i)).toBeInTheDocument();
+    expect(within(qaColumn as HTMLElement).getByText(/^qa$/i)).toBeInTheDocument();
     expect(within(qaColumn as HTMLElement).getByText(/capture visual evidence/i)).toBeInTheDocument();
+
+    await user.click(
+      within(qaColumn as HTMLElement).getByRole("button", { name: /new task in qa sweep/i })
+    );
+    await user.type(
+      within(qaColumn as HTMLElement).getByLabelText(/task name for qa sweep/i),
+      "Hotfix review{enter}"
+    );
+
+    const updatedQaColumn = screen
+      .getByRole("button", { name: /^qa sweep$/i })
+      .closest("section");
+    const taskCards = Array.from(
+      (updatedQaColumn as HTMLElement).querySelectorAll("[data-board-task-id]")
+    );
+    expect(taskCards[0]?.textContent).toMatch(/hotfix review/i);
+    expect(taskCards[1]?.textContent).toMatch(/board qa pass/i);
   });
 
   it("board-dnd computes optimistic column and task reorder payloads", () => {
@@ -1582,6 +1695,7 @@ describe("frontend auth and project routing", () => {
           title: "Task one",
           description: null,
           dueDate: null,
+          isCompleted: false,
           orderKey: "0001",
           createdAt: "2026-03-12T00:00:00.000Z",
           updatedAt: "2026-03-12T00:00:00.000Z",
@@ -1599,6 +1713,7 @@ describe("frontend auth and project routing", () => {
           title: "Task two",
           description: null,
           dueDate: null,
+          isCompleted: false,
           orderKey: "0002",
           createdAt: "2026-03-12T00:00:00.000Z",
           updatedAt: "2026-03-12T00:00:00.000Z",
@@ -1672,6 +1787,7 @@ describe("frontend auth and project routing", () => {
           title: "Task one",
           description: null,
           dueDate: null,
+          isCompleted: false,
           orderKey: "0001",
           createdAt: "2026-03-12T00:00:00.000Z",
           updatedAt: "2026-03-12T00:00:00.000Z",
@@ -1689,6 +1805,7 @@ describe("frontend auth and project routing", () => {
           title: "Task two",
           description: null,
           dueDate: null,
+          isCompleted: false,
           orderKey: "0002",
           createdAt: "2026-03-12T00:00:00.000Z",
           updatedAt: "2026-03-12T00:00:00.000Z",
@@ -1745,6 +1862,7 @@ describe("frontend auth and project routing", () => {
           title: "Task one",
           description: null,
           dueDate: null,
+          isCompleted: false,
           orderKey: "0001",
           createdAt: "2026-03-12T00:00:00.000Z",
           updatedAt: "2026-03-12T00:00:00.000Z",
@@ -1762,6 +1880,7 @@ describe("frontend auth and project routing", () => {
           title: "Task two",
           description: null,
           dueDate: null,
+          isCompleted: false,
           orderKey: "0002",
           createdAt: "2026-03-12T00:00:00.000Z",
           updatedAt: "2026-03-12T00:00:00.000Z",
@@ -1835,6 +1954,7 @@ describe("frontend auth and project routing", () => {
           title: "Task one",
           description: null,
           dueDate: null,
+          isCompleted: false,
           orderKey: "0001",
           createdAt: "2026-03-12T00:00:00.000Z",
           updatedAt: "2026-03-12T00:00:00.000Z",
@@ -1852,6 +1972,7 @@ describe("frontend auth and project routing", () => {
           title: "Task two",
           description: null,
           dueDate: null,
+          isCompleted: false,
           orderKey: "0002",
           createdAt: "2026-03-12T00:00:00.000Z",
           updatedAt: "2026-03-12T00:00:00.000Z",
@@ -1869,6 +1990,7 @@ describe("frontend auth and project routing", () => {
           title: "Task three",
           description: null,
           dueDate: null,
+          isCompleted: false,
           orderKey: "0001",
           createdAt: "2026-03-12T00:00:00.000Z",
           updatedAt: "2026-03-12T00:00:00.000Z",

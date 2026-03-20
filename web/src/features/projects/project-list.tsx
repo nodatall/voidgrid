@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
+import { ModalShell } from "../../components/modal-shell";
 import {
   type ApiError,
   apiRequest,
@@ -11,15 +12,14 @@ import {
 } from "../auth/session";
 import { BoardProjectPage } from "../board/board-page";
 
-function PersonIcon() {
+function PlusIcon() {
   return (
     <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 20 20" fill="none">
       <path
-        d="M10 10a3.25 3.25 0 1 0 0-6.5A3.25 3.25 0 0 0 10 10Zm-5.5 6.5a5.5 5.5 0 0 1 11 0"
+        d="M10 4.25v11.5M4.25 10h11.5"
         stroke="currentColor"
         strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.7"
+        strokeWidth="1.8"
       />
     </svg>
   );
@@ -41,9 +41,9 @@ function Field({
       <span>{label}</span>
       <input
         className="rounded-xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
-        value={value}
-        placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        value={value}
       />
     </label>
   );
@@ -52,7 +52,7 @@ function Field({
 export function ProjectListPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const sessionQuery = useSession();
+  useSession();
   const projectsQuery = useQuery({
     queryKey: ["projects"],
     queryFn: fetchProjects
@@ -60,7 +60,7 @@ export function ProjectListPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
 
   const createProjectMutation = useMutation({
     mutationFn: async () =>
@@ -72,9 +72,11 @@ export function ProjectListPage() {
       setName("");
       setDescription("");
       setErrorMessage(null);
+      setIsCreateProjectOpen(false);
       queryClient.setQueryData<{ projects: Project[] }>(["projects"], (current) => ({
         projects: [payload.project, ...(current?.projects ?? [])]
       }));
+      navigate(`/projects/${payload.project.id}`, { replace: true });
     },
     onError: (error: ApiError) => {
       setErrorMessage(error.message);
@@ -95,112 +97,131 @@ export function ProjectListPage() {
     }
   });
 
+  function closeCreateProjectModal() {
+    setIsCreateProjectOpen(false);
+    setErrorMessage(null);
+    setName("");
+    setDescription("");
+  }
+
   function handleCreateProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
     createProjectMutation.mutate();
   }
 
-  const user = sessionQuery.data?.user;
   const projects = projectsQuery.data?.projects ?? [];
+
+  if (projectsQuery.isLoading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-canvas text-ink">
+        <p className="rounded-full border border-frame bg-surface/80 px-4 py-2 text-sm text-ink-muted">
+          Loading projects...
+        </p>
+      </main>
+    );
+  }
+
+  if (projects.length > 0) {
+    return <Navigate replace to={`/projects/${projects[0].id}`} />;
+  }
 
   return (
     <main className="min-h-screen bg-canvas px-4 py-8 text-ink sm:px-6 sm:py-10">
-      <section className="mx-auto flex max-w-6xl flex-col gap-6">
-        <div className="flex justify-end">
-          <div className="relative">
-            <button
-              aria-label="Open account menu"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-frame bg-surface-raised/85 text-ink-muted transition hover:border-accent-lime/50 hover:bg-surface-raised hover:text-white"
-              onClick={() => setIsUserMenuOpen((current) => !current)}
-              type="button"
-            >
-              <PersonIcon />
-            </button>
-            {isUserMenuOpen ? (
-              <div className="absolute right-0 top-12 z-10 w-64 rounded-xl border border-frame bg-surface/98 p-4 shadow-[0_12px_32px_rgba(0,0,0,0.2)]">
-                <p className="text-xs uppercase tracking-[0.18em] text-ink-muted">
-                  Logged in as
-                </p>
-                <p className="mt-2 text-sm font-medium text-white">{user?.name}</p>
-                <p className="mt-1 text-sm text-ink-muted">{user?.email}</p>
-                <button
-                  className="mt-4 w-full rounded-xl border border-frame bg-surface-raised/85 px-4 py-3 text-sm font-medium text-ink transition hover:border-accent-lime/60 hover:text-white"
-                  onClick={() => logoutMutation.mutate()}
-                  type="button"
-                >
-                  Log out
-                </button>
-              </div>
-            ) : null}
+      <section className="mx-auto max-w-6xl">
+        <section className="rounded-2xl border border-frame bg-surface/85 p-6 shadow-panel">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-3xl font-semibold tracking-tight text-white">Projects</h1>
+            <div className="flex items-center gap-2">
+              <button
+                className="rounded-xl border border-frame bg-surface-raised/85 px-4 py-2.5 text-sm font-medium text-ink transition hover:border-accent-lime/60 hover:text-white"
+                onClick={() => logoutMutation.mutate()}
+                type="button"
+              >
+                Log out
+              </button>
+              <button
+                aria-label="Create project"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-frame bg-surface-raised/85 text-ink-muted transition hover:border-accent-lime/50 hover:bg-surface-raised hover:text-white"
+                onClick={() => {
+                  setErrorMessage(null);
+                  setIsCreateProjectOpen(true);
+                }}
+                type="button"
+              >
+                <PlusIcon />
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-          <section className="rounded-2xl border border-frame bg-surface/85 p-6 shadow-panel">
-            <div className="mb-5">
-              <h1 className="text-3xl font-semibold tracking-tight text-white">Projects</h1>
-            </div>
-            {projectsQuery.isLoading ? (
-              <p className="text-sm text-ink-muted">Loading projects...</p>
-            ) : projects.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-frame px-4 py-5 text-sm text-ink-muted">
-                No projects yet.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {projects.map((project) => (
-                  <Link
-                    key={project.id}
-                    className="block rounded-xl border border-frame bg-surface-raised/80 p-4 transition hover:border-accent-lime/45 hover:bg-surface-raised"
-                    to={`/projects/${project.id}`}
-                  >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        <p className="text-base font-medium text-white">{project.name}</p>
-                        <p className="mt-1 text-sm text-ink-muted">
-                          {project.description || "No description yet."}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-ink-muted">
-                        <span>{project.role}</span>
-                        <span>{project.memberCount} members</span>
-                      </div>
+          {projects.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-frame px-4 py-5 text-sm text-ink-muted">
+              No projects yet.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {projects.map((project) => (
+                <Link
+                  className="block rounded-xl border border-frame bg-surface-raised/80 p-4 transition hover:border-accent-lime/45 hover:bg-surface-raised"
+                  key={project.id}
+                  to={`/projects/${project.id}`}
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <p className="text-base font-medium text-white">{project.name}</p>
+                      {project.description ? (
+                        <p className="mt-1 text-sm text-ink-muted">{project.description}</p>
+                      ) : null}
                     </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="rounded-2xl border border-frame bg-surface-raised/90 p-6 shadow-panel">
-            <div className="mb-5">
-              <p className="text-lg font-medium text-white">Create project</p>
-              <p className="mt-2 text-sm text-ink-muted">
-                New projects seed the default MVP board columns automatically.
-              </p>
+                    <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-ink-muted">
+                      <span>{project.role}</span>
+                      <span>{project.memberCount} members</span>
+                    </div>
+                  </div>
+                </Link>
+              ))}
             </div>
-            <form className="flex flex-col gap-4" onSubmit={handleCreateProject}>
-              <Field
-                label="Project name"
-                value={name}
-                placeholder="Platform Rewrite"
-                onChange={setName}
+          )}
+        </section>
+      </section>
+
+      {isCreateProjectOpen ? (
+        <ModalShell onClose={closeCreateProjectModal} panelClassName="max-w-xl">
+          <div>
+            <h2 className="text-3xl font-semibold tracking-tight text-white">Create project</h2>
+            <p className="mt-2 text-sm text-ink-muted">
+              New projects seed the default MVP board columns automatically.
+            </p>
+          </div>
+          <form className="mt-8 flex flex-col gap-4" onSubmit={handleCreateProject}>
+            <Field
+              label="Project name"
+              onChange={setName}
+              placeholder="Platform Rewrite"
+              value={name}
+            />
+            <label className="flex flex-col gap-2 text-sm text-ink-muted">
+              <span>Description</span>
+              <textarea
+                className="min-h-28 rounded-xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Optional context for the workspace."
+                value={description}
               />
-              <label className="flex flex-col gap-2 text-sm text-ink-muted">
-                <span>Description</span>
-                <textarea
-                  className="min-h-28 rounded-xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
-                  value={description}
-                  placeholder="Optional context for the workspace."
-                  onChange={(event) => setDescription(event.target.value)}
-                />
-              </label>
-              {errorMessage ? (
-                <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
-                  {errorMessage}
-                </p>
-              ) : null}
+            </label>
+            {errorMessage ? (
+              <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+                {errorMessage}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap justify-end gap-3">
+              <button
+                className="rounded-xl border border-frame px-4 py-3 text-sm font-medium text-ink transition hover:border-white/12 hover:bg-white/6 hover:text-white active:bg-white/10"
+                onClick={closeCreateProjectModal}
+                type="button"
+              >
+                Cancel
+              </button>
               <button
                 className="rounded-xl bg-accent-lime px-4 py-3 text-sm font-semibold text-canvas transition hover:brightness-110 disabled:opacity-60"
                 disabled={createProjectMutation.isPending}
@@ -208,10 +229,10 @@ export function ProjectListPage() {
               >
                 {createProjectMutation.isPending ? "Creating..." : "Create project"}
               </button>
-            </form>
-          </section>
-        </div>
-      </section>
+            </div>
+          </form>
+        </ModalShell>
+      ) : null}
     </main>
   );
 }

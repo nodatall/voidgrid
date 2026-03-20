@@ -10,6 +10,7 @@ import {
   formatDueDate,
   getAvatarClass,
   getDueDateTone,
+  getLabelClass,
   initialsForName
 } from "./board-theme";
 
@@ -17,6 +18,7 @@ type TaskCardProps = {
   task: BoardTask;
   members: ProjectMember[];
   onOpen: () => void;
+  onToggleComplete: (nextValue: boolean) => void;
   dragging?: boolean;
   className?: string;
   style?: CSSProperties;
@@ -27,6 +29,7 @@ export const TaskCard = forwardRef<HTMLButtonElement, TaskCardProps>(function Ta
     task,
     members,
     onOpen,
+    onToggleComplete,
     dragging = false,
     className,
     style,
@@ -40,24 +43,77 @@ export const TaskCard = forwardRef<HTMLButtonElement, TaskCardProps>(function Ta
   return (
     <button
       {...buttonProps}
-      className={`group flex w-full flex-col gap-4 rounded-xl border border-frame/90 bg-canvas/95 p-4 text-left shadow-[0_8px_22px_rgba(0,0,0,0.16)] transition hover:-translate-y-0.5 hover:border-white/12 hover:bg-surface-raised/95 ${dragging ? "border-accent-lime/45 shadow-[0_12px_32px_rgba(143,227,136,0.12)] ring-1 ring-accent-lime/35" : ""} ${className ?? ""}`}
+      className={`group relative flex w-full flex-col gap-4 overflow-hidden rounded-xl border border-frame/90 bg-canvas/95 p-4 text-left shadow-[0_8px_22px_rgba(0,0,0,0.16)] transition hover:-translate-y-0.5 hover:border-white/12 hover:bg-surface-raised/95 ${task.isCompleted ? "border-frame/70 bg-[#18252b]" : ""} ${dragging ? "border-accent-lime/45 shadow-[0_12px_32px_rgba(143,227,136,0.12)] ring-1 ring-accent-lime/35" : ""} ${className ?? ""}`}
       onClick={onOpen}
       ref={ref}
       style={style}
       type="button"
     >
-      <div className="space-y-3">
+      {task.isCompleted ? (
+        <div className="pointer-events-none absolute inset-0 bg-white/[0.07] backdrop-opacity-100" />
+      ) : null}
+
+      <div className="relative z-10 flex items-start justify-between gap-3">
         <div>
-          <p className="text-base font-semibold tracking-tight text-white">{task.title}</p>
+          <p className={`text-base font-semibold tracking-tight ${task.isCompleted ? "text-ink" : "text-white"}`}>
+            {task.title}
+          </p>
+          {task.labels.length > 0 ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {task.labels.map((label) => (
+                <span
+                  className={`rounded-full border px-2.5 py-1 text-[0.65rem] font-medium uppercase tracking-[0.18em] ${getLabelClass(label.color)}`}
+                  key={label.id}
+                >
+                  {label.text}
+                </span>
+              ))}
+            </div>
+          ) : null}
           {task.description ? (
-            <p className="mt-2 line-clamp-3 text-sm leading-6 text-ink-muted">
+            <p
+              className={`mt-2 line-clamp-3 text-sm leading-6 ${task.isCompleted ? "text-ink-muted/85" : "text-ink-muted"}`}
+            >
               {task.description}
             </p>
           ) : null}
         </div>
+        <span
+          aria-checked={task.isCompleted}
+          aria-label={task.isCompleted ? `Mark ${task.title} incomplete` : `Mark ${task.title} complete`}
+          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${
+            task.isCompleted
+              ? "border-accent-lime/50 bg-accent-lime text-canvas"
+              : "border-frame bg-canvas/70 text-transparent hover:border-accent-lime/40"
+          }`}
+          onKeyDown={(event) => {
+            if (event.key === " " || event.key === "Enter") {
+              event.preventDefault();
+              event.stopPropagation();
+              onToggleComplete(!task.isCompleted);
+            }
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleComplete(!task.isCompleted);
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+          role="checkbox"
+          tabIndex={0}
+        >
+          <svg aria-hidden="true" className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none">
+            <path
+              d="m3.5 8 2.6 2.6L12.5 4.2"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.8"
+            />
+          </svg>
+        </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="relative z-10 flex flex-wrap items-center gap-2">
         {dueLabel ? (
           <span
             className={`rounded-full border px-3 py-1 text-[0.7rem] font-medium uppercase tracking-[0.18em] ${getDueDateTone(task.dueDate)}`}
@@ -73,7 +129,7 @@ export const TaskCard = forwardRef<HTMLButtonElement, TaskCardProps>(function Ta
       </div>
 
       {assignees.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="relative z-10 flex flex-wrap items-center gap-3">
           <div className="flex -space-x-2">
             {assignees.slice(0, 4).map((assignee) => (
               <span
@@ -86,9 +142,6 @@ export const TaskCard = forwardRef<HTMLButtonElement, TaskCardProps>(function Ta
               </span>
             ))}
           </div>
-          <p className="text-xs uppercase tracking-[0.18em] text-ink-muted">
-            {assignees.map((assignee) => assignee.name).join(", ")}
-          </p>
         </div>
       ) : null}
     </button>

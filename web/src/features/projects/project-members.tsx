@@ -31,24 +31,15 @@ export function ProjectMembers({
 
   return (
     <section className="rounded-2xl border border-frame bg-surface-raised/90 p-5 shadow-[0_10px_28px_rgba(0,0,0,0.16)]">
-      <div className="mb-5">
-        <p className="text-lg font-medium text-white">Project members</p>
-        <p className="mt-2 text-sm text-ink-muted">
-          {canManageMembers
-            ? "Add existing users by email and remove non-owner members."
-            : "Only project owners can manage membership."}
-        </p>
-      </div>
-
       {canManageMembers ? (
         <form className="mb-5 flex flex-col gap-3 sm:flex-row" onSubmit={handleSubmit}>
           <label className="flex-1 text-sm text-ink-muted">
-            <span className="mb-2 block">Member email</span>
             <input
+              aria-label="Member email"
               className="w-full rounded-xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
-              value={email}
-              placeholder="member@voidgrid.dev"
               onChange={(event) => setEmail(event.target.value)}
+              placeholder="member@voidgrid.dev"
+              value={email}
             />
           </label>
           <button
@@ -59,7 +50,11 @@ export function ProjectMembers({
             {addMemberPending ? "Adding..." : "Add member"}
           </button>
         </form>
-      ) : null}
+      ) : (
+        <p className="mb-5 text-sm text-ink-muted">
+          Only project owners can manage membership.
+        </p>
+      )}
 
       {errorMessage ? (
         <p className="mb-5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">

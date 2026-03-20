@@ -90,6 +90,7 @@ describe("task routes", () => {
       title: "Ship board hydration",
       description: "Wire the project board payload.",
       dueDate: "2026-03-20",
+      isCompleted: false,
       assigneeIds: [member.id]
     });
     expect(createResponse.body.task.labels).toHaveLength(2);
@@ -109,6 +110,7 @@ describe("task routes", () => {
     expect(boardResponse.body.tasks[0]).toMatchObject({
       id: taskId,
       title: "Ship board hydration",
+      isCompleted: false,
       assigneeIds: [member.id]
     });
 
@@ -116,6 +118,7 @@ describe("task routes", () => {
       title: "Ship board payload",
       description: "",
       dueDate: null,
+      isCompleted: true,
       assigneeIds: [],
       labels: [{ text: "api", color: "violet" }]
     });
@@ -125,6 +128,7 @@ describe("task routes", () => {
       title: "Ship board payload",
       description: null,
       dueDate: null,
+      isCompleted: true,
       assigneeIds: []
     });
     expect(updateResponse.body.task.labels).toEqual([
@@ -144,6 +148,7 @@ describe("task routes", () => {
 
     expect(persistedTask.labels).toHaveLength(1);
     expect(persistedTask.assigneeLinks).toHaveLength(0);
+    expect(persistedTask.isCompleted).toBe(true);
 
     const deleteResponse = await memberAgent.delete(`/tasks/${taskId}`);
 
@@ -207,6 +212,37 @@ describe("task routes", () => {
     });
 
     expect(targetColumnTasks.map((task) => task.id)).toEqual([firstTaskId]);
+  });
+
+  it("creates new tasks at the top of the target column", async () => {
+    const ownerAgent = await registerUser("Owner User", "owner@voidgrid.dev");
+    const projectId = await createProject(ownerAgent, "Top Insert");
+    const [todoColumn] = await prisma.column.findMany({
+      where: { projectId },
+      orderBy: { orderKey: "asc" }
+    });
+
+    const firstTaskResponse = await ownerAgent.post(`/projects/${projectId}/tasks`).send({
+      columnId: todoColumn!.id,
+      title: "Existing task"
+    });
+    const secondTaskResponse = await ownerAgent.post(`/projects/${projectId}/tasks`).send({
+      columnId: todoColumn!.id,
+      title: "Newest task"
+    });
+
+    expect(firstTaskResponse.status).toBe(201);
+    expect(secondTaskResponse.status).toBe(201);
+
+    const orderedTasks = await prisma.task.findMany({
+      where: { columnId: todoColumn!.id },
+      orderBy: { orderKey: "asc" }
+    });
+
+    expect(orderedTasks.map((task) => task.title)).toEqual([
+      "Newest task",
+      "Existing task"
+    ]);
   });
 
   it("rejects invalid due dates, invalid assignees, and outsider access", async () => {

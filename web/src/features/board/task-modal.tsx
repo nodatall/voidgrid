@@ -1,18 +1,32 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 
+import { ModalShell } from "../../components/modal-shell";
 import type { ProjectMember } from "../auth/session";
 import {
   type BoardColumn,
   type BoardTask,
   type TaskMutationInput
 } from "./board-api";
-import { accentOptions, getLabelClass } from "./board-theme";
+import {
+  accentOptions,
+  getAccentSwatchClass,
+  getLabelClass
+} from "./board-theme";
 
 type EditableLabel = {
   id: string;
   text: string;
   color: string;
 };
+
+type AvailableLabel = {
+  text: string;
+  color: string;
+};
+
+function normalizeLabelKey(value: string) {
+  return value.trim().toLowerCase();
+}
 
 function normalizeLabels(
   labels: Array<{
@@ -21,17 +35,96 @@ function normalizeLabels(
     color: string;
   }>
 ) {
+  const seen = new Set<string>();
+
   return labels
     .map((label, index) => ({
       id: label.id ?? `draft-${index}`,
       text: label.text.trim(),
       color: label.color
     }))
-    .filter((label) => label.text.length > 0)
+    .filter((label) => {
+      const key = normalizeLabelKey(label.text);
+
+      if (!key || seen.has(key)) {
+        return false;
+      }
+
+      seen.add(key);
+
+      return true;
+    })
     .slice(0, 12);
 }
 
+function CheckIcon() {
+  return (
+    <svg aria-hidden="true" className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none">
+      <path
+        d="m3.5 8 2.6 2.6L12.5 4.2"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 20 20" fill="none">
+      <path
+        d="M4.75 6h10.5M8 6V4.75h4V6m-5.5 0 .5 9h6l.5-9"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.7"
+      />
+    </svg>
+  );
+}
+
+function ColorSwatchPicker({
+  value,
+  onChange,
+  labelPrefix
+}: {
+  value: string;
+  onChange: (color: string) => void;
+  labelPrefix: string;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {accentOptions.map((option) => {
+        const active = value === option;
+
+        return (
+          <button
+            aria-label={`${labelPrefix} ${option}`}
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition ${
+              active
+                ? "border-white/40 bg-white/8"
+                : "border-frame bg-canvas/55 hover:border-white/18"
+            }`}
+            key={option}
+            onClick={() => onChange(option)}
+            type="button"
+          >
+            <span
+              className={`h-4 w-4 rounded-full ${getAccentSwatchClass(option)} ${
+                active ? "ring-2 ring-white/80 ring-offset-2 ring-offset-canvas" : ""
+              }`}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function TaskModal({
+  availableLabels,
   columns,
   members,
   open,
@@ -47,6 +140,7 @@ export function TaskModal({
   onUpdateSubtask,
   onDeleteSubtask
 }: {
+  availableLabels: AvailableLabel[];
   columns: BoardColumn[];
   members: ProjectMember[];
   open: boolean;
@@ -110,10 +204,25 @@ export function TaskModal({
 
   const modalTitle = task ? `Edit ${task.title}` : "Create task";
   const submitLabel = task ? "Save changes" : "Create task";
-  const selectedColumn = useMemo(
-    () => columns.find((column) => column.id === columnId) ?? null,
-    [columnId, columns]
+  const selectedLabelKeys = useMemo(
+    () => new Set(labels.map((label) => normalizeLabelKey(label.text))),
+    [labels]
   );
+  const matchingLabels = useMemo(() => {
+    const query = normalizeLabelKey(labelText);
+
+    if (!query) {
+      return [];
+    }
+
+    return availableLabels
+      .filter((label) => {
+        const key = normalizeLabelKey(label.text);
+
+        return !selectedLabelKeys.has(key) && key.includes(query);
+      })
+      .slice(0, 6);
+  }, [availableLabels, labelText, selectedLabelKeys]);
 
   if (!open) {
     return null;
@@ -125,6 +234,56 @@ export function TaskModal({
         ? current.filter((id) => id !== userId)
         : [...current, userId]
     );
+  }
+
+  function resolveLabelDraft(nextText: string) {
+    const trimmed = nextText.trim();
+
+    if (!trimmed) {
+      return null;
+    }
+
+    const existing = availableLabels.find(
+      (label) => normalizeLabelKey(label.text) === normalizeLabelKey(trimmed)
+    );
+
+    return {
+      text: existing?.text ?? trimmed,
+      color: existing?.color ?? labelColor
+    };
+  }
+
+  function setLabelDraft(nextText: string) {
+    setLabelText(nextText);
+
+    const existing = availableLabels.find(
+      (label) => normalizeLabelKey(label.text) === normalizeLabelKey(nextText)
+    );
+
+    if (existing) {
+      setLabelColor(existing.color);
+    }
+  }
+
+  function addLabel(nextLabel?: AvailableLabel) {
+    const resolved = nextLabel ?? resolveLabelDraft(labelText);
+
+    if (!resolved) {
+      return;
+    }
+
+    setLabels((current) =>
+      normalizeLabels([
+        ...current,
+        {
+          id: `draft-${current.length + 1}`,
+          text: resolved.text,
+          color: resolved.color
+        }
+      ])
+    );
+    setLabelText("");
+    setLabelColor("lime");
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -146,231 +305,208 @@ export function TaskModal({
     );
   }
 
-  function addLabel() {
-    const nextText = labelText.trim();
-
-    if (!nextText) {
-      return;
-    }
-
-    setLabels((current) =>
-      normalizeLabels([
-        ...current,
-        {
-          id: `draft-${current.length + 1}`,
-          text: nextText,
-          color: labelColor
-        }
-      ])
-    );
-    setLabelText("");
-  }
-
   return (
-    <div
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 px-4 py-8 backdrop-blur-sm sm:px-6"
-      role="dialog"
-    >
-      <div className="w-full max-w-3xl rounded-[2rem] border border-white/8 bg-surface/95 p-6 shadow-[0_40px_120px_rgba(0,0,0,0.5)] sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-accent-lime">
-              Task editor
-            </p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-white">
-              {modalTitle}
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-muted">
-              {selectedColumn
-                ? `Working inside ${selectedColumn.name}.`
-                : "Configure task details, people, and subtasks."}
-            </p>
-          </div>
-          <button
-            className="rounded-full border border-frame px-4 py-2 text-sm text-ink-muted transition hover:border-white/12 hover:text-white"
-            onClick={onClose}
-            type="button"
-          >
-            Close
-          </button>
+    <ModalShell onClose={onClose} panelClassName="max-w-3xl">
+      <form className="space-y-6" onSubmit={handleSubmit}>
+        <div>
+          <h2 className="sr-only">{modalTitle}</h2>
+          <input
+            aria-label="Task title"
+            className="w-full rounded-2xl border border-transparent bg-transparent px-0 text-3xl font-semibold tracking-tight text-white outline-none transition placeholder:text-white/35 focus:border-frame/80 focus:bg-canvas/35 focus:px-4 sm:text-4xl"
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Task title"
+            required
+            value={title}
+          />
         </div>
 
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-            <label className="flex flex-col gap-2 text-sm text-ink-muted">
-              <span>Task title</span>
-              <input
-                className="rounded-2xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder="Ship board workspace"
-                required
-                value={title}
-              />
-            </label>
+        <label className="flex flex-col gap-2 text-sm text-ink-muted">
+          <span>Description</span>
+          <textarea
+            className="min-h-36 rounded-[1.5rem] border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="Describe the work, expected outcome, or rollout notes."
+            value={description}
+          />
+        </label>
 
-            <label className="flex flex-col gap-2 text-sm text-ink-muted">
-              <span>Column</span>
-              <select
-                className="rounded-2xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
-                disabled={Boolean(task)}
-                onChange={(event) => setColumnId(event.target.value)}
-                value={columnId}
-              >
-                {columns.map((column) => (
-                  <option key={column.id} value={column.id}>
-                    {column.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
+        <div className="grid gap-5 md:grid-cols-2">
           <label className="flex flex-col gap-2 text-sm text-ink-muted">
-            <span>Description</span>
-            <textarea
-              className="min-h-36 rounded-[1.5rem] border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Describe the work, expected outcome, or rollout notes."
-              value={description}
+            <span>Due date</span>
+            <input
+              className="h-14 rounded-2xl border border-frame bg-canvas/80 px-4 text-base text-ink outline-none transition focus:border-accent-lime/70"
+              onChange={(event) => setDueDate(event.target.value)}
+              type="date"
+              value={dueDate}
             />
           </label>
 
-          <div className="grid gap-5 lg:grid-cols-[0.75fr_1.25fr]">
-            <label className="flex flex-col gap-2 text-sm text-ink-muted">
-              <span>Due date</span>
-              <input
-                className="rounded-2xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
-                onChange={(event) => setDueDate(event.target.value)}
-                type="date"
-                value={dueDate}
-              />
-            </label>
+          <section className="flex flex-col gap-2 text-sm text-ink-muted">
+            <span>Assignees</span>
+            <div className="grid min-h-14 gap-2 rounded-2xl border border-frame bg-canvas/45 p-2 sm:grid-cols-2">
+              {members.map((member) => {
+                const checked = assigneeIds.includes(member.id);
 
-            <fieldset className="rounded-[1.5rem] border border-frame bg-canvas/45 p-4">
-              <legend className="px-2 text-sm text-ink-muted">Assignees</legend>
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                {members.map((member) => (
+                return (
                   <label
+                    className={`flex min-h-10 items-center gap-3 rounded-xl border px-3 py-2 text-sm transition ${
+                      checked
+                        ? "border-accent-lime/35 bg-accent-lime/10 text-white"
+                        : "border-frame/80 bg-surface-raised/45 text-ink hover:border-white/14"
+                    }`}
                     key={member.id}
-                    className="flex items-center gap-3 rounded-2xl border border-frame/80 bg-surface-raised/60 px-3 py-3 text-sm text-ink"
                   >
                     <input
-                      checked={assigneeIds.includes(member.id)}
+                      checked={checked}
+                      className="sr-only"
                       onChange={() => toggleAssignee(member.id)}
                       type="checkbox"
                     />
-                    <span>
-                      {member.name}
-                      <span className="ml-2 text-xs uppercase tracking-[0.18em] text-ink-muted">
-                        {member.role}
-                      </span>
+                    <span
+                      className={`flex h-5 w-5 items-center justify-center rounded-md border transition ${
+                        checked
+                          ? "border-accent-lime/60 bg-accent-lime text-canvas"
+                          : "border-frame bg-canvas/70 text-transparent"
+                      }`}
+                    >
+                      <CheckIcon />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate">{member.name}</span>
+                      {member.role !== "OWNER" ? (
+                        <span className="text-[0.7rem] uppercase tracking-[0.18em] text-ink-muted">
+                          {member.role}
+                        </span>
+                      ) : null}
                     </span>
                   </label>
-                ))}
-              </div>
-            </fieldset>
-          </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
 
-          <section className="rounded-[1.5rem] border border-frame bg-canvas/45 p-4">
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="min-w-0 flex-1 text-sm text-ink-muted">
+        <section className="rounded-[1.5rem] border border-frame bg-canvas/45 p-4">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
+            <div className="space-y-3">
+              <label className="block text-sm text-ink-muted">
                 <span className="mb-2 block">Labels</span>
                 <input
                   className="w-full rounded-2xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
-                  onChange={(event) => setLabelText(event.target.value)}
+                  onChange={(event) => setLabelDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      addLabel();
+                    }
+                  }}
                   placeholder="Frontend"
                   value={labelText}
                 />
               </label>
-              <label className="text-sm text-ink-muted">
-                <span className="mb-2 block">Tone</span>
-                <select
-                  className="rounded-2xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
-                  onChange={(event) => setLabelColor(event.target.value)}
-                  value={labelColor}
-                >
-                  {accentOptions.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
+
+              {matchingLabels.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {matchingLabels.map((label) => (
+                    <button
+                      className={`rounded-full border px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] ${getLabelClass(label.color)}`}
+                      key={`${label.text}-${label.color}`}
+                      onClick={() => addLabel(label)}
+                      type="button"
+                    >
+                      {label.text}
+                    </button>
                   ))}
-                </select>
-              </label>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <span className="mb-2 block text-sm text-ink-muted">Color</span>
+                <ColorSwatchPicker
+                  labelPrefix="Use label color"
+                  onChange={setLabelColor}
+                  value={labelColor}
+                />
+              </div>
               <button
-                className="rounded-2xl border border-frame bg-surface-raised px-4 py-3 text-sm font-medium text-ink transition hover:border-accent-lime/50 hover:text-white"
-                onClick={addLabel}
+                className="w-full rounded-2xl border border-frame bg-surface-raised px-4 py-3 text-sm font-medium text-ink transition hover:border-accent-lime/50 hover:text-white active:scale-[0.99]"
+                onClick={() => addLabel()}
                 type="button"
               >
                 Add label
               </button>
             </div>
+          </div>
 
-            {labels.length > 0 ? (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {labels.map((label) => (
-                  <button
-                    key={label.id}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] ${getLabelClass(label.color)}`}
-                    onClick={() =>
-                      setLabels((current) => current.filter((item) => item.id !== label.id))
-                    }
-                    type="button"
-                  >
-                    {label.text} ×
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-4 text-sm text-ink-muted">
-                No labels yet. Add concise context pills for the card surface.
-              </p>
-            )}
-          </section>
-
-          {task ? (
-            <section className="rounded-[1.5rem] border border-frame bg-canvas/45 p-4">
-              <div className="flex flex-wrap items-end gap-3">
-                <label className="min-w-0 flex-1 text-sm text-ink-muted">
-                  <span className="mb-2 block">Subtasks</span>
-                  <input
-                    className="w-full rounded-2xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
-                    onChange={(event) => setSubtaskTitle(event.target.value)}
-                    placeholder="Write smoke test"
-                    value={subtaskTitle}
-                  />
-                </label>
+          {labels.length > 0 ? (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {labels.map((label) => (
                 <button
-                  className="rounded-2xl border border-frame bg-surface-raised px-4 py-3 text-sm font-medium text-ink transition hover:border-accent-lime/50 hover:text-white"
-                  onClick={() => {
-                    const nextTitle = subtaskTitle.trim();
-
-                    if (!nextTitle || !task) {
-                      return;
-                    }
-
-                    onCreateSubtask(task.id, nextTitle);
-                    setSubtaskTitle("");
-                  }}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] ${getLabelClass(label.color)}`}
+                  key={label.id}
+                  onClick={() =>
+                    setLabels((current) => current.filter((item) => item.id !== label.id))
+                  }
                   type="button"
                 >
-                  Add subtask
+                  {label.text} ×
                 </button>
-              </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-4 text-sm text-ink-muted">
+              No labels yet. Add concise context pills for the card surface.
+            </p>
+          )}
+        </section>
 
-              <div className="mt-4 space-y-3">
-                {task.subtasks.length === 0 ? (
-                  <p className="text-sm text-ink-muted">
-                    No subtasks yet. Break the work down here for visible card progress.
-                  </p>
-                ) : null}
-                {task.subtasks.map((subtask) => (
-                  <div
-                    key={subtask.id}
-                    className="flex flex-wrap items-center gap-3 rounded-2xl border border-frame/80 bg-surface-raised/60 px-3 py-3"
-                  >
+        {task ? (
+          <section className="rounded-[1.5rem] border border-frame bg-canvas/45 p-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="min-w-0 flex-1 text-sm text-ink-muted">
+                <span className="mb-2 block">Subtasks</span>
+                <input
+                  className="w-full rounded-2xl border border-frame bg-canvas/80 px-4 py-3 text-base text-ink outline-none transition focus:border-accent-lime/70"
+                  onChange={(event) => setSubtaskTitle(event.target.value)}
+                  placeholder="Write smoke test"
+                  value={subtaskTitle}
+                />
+              </label>
+              <button
+                className="rounded-2xl border border-frame bg-surface-raised px-4 py-3 text-sm font-medium text-ink transition hover:border-accent-lime/50 hover:text-white active:scale-[0.99]"
+                onClick={() => {
+                  const nextTitle = subtaskTitle.trim();
+
+                  if (!nextTitle || !task) {
+                    return;
+                  }
+
+                  onCreateSubtask(task.id, nextTitle);
+                  setSubtaskTitle("");
+                }}
+                type="button"
+              >
+                Add subtask
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {task.subtasks.length === 0 ? (
+                <p className="text-sm text-ink-muted">
+                  No subtasks yet. Break the work down here for visible card progress.
+                </p>
+              ) : null}
+              {task.subtasks.map((subtask) => (
+                <div
+                  className="flex flex-wrap items-center gap-3 rounded-2xl border border-frame/80 bg-surface-raised/60 px-3 py-3"
+                  key={subtask.id}
+                >
+                  <label className="flex items-center">
                     <input
                       checked={subtask.isCompleted}
+                      className="sr-only"
                       onChange={(event) =>
                         onUpdateSubtask(subtask.id, {
                           isCompleted: event.target.checked
@@ -378,76 +514,87 @@ export function TaskModal({
                       }
                       type="checkbox"
                     />
-                    <input
-                      className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none"
-                      onBlur={(event) => {
-                        const nextValue = event.target.value.trim();
-
-                        if (nextValue && nextValue !== subtask.title) {
-                          onUpdateSubtask(subtask.id, {
-                            title: nextValue
-                          });
-                        }
-                      }}
-                      onChange={(event) =>
-                        setSubtaskDrafts((current) => ({
-                          ...current,
-                          [subtask.id]: event.target.value
-                        }))
-                      }
-                      value={subtaskDrafts[subtask.id] ?? subtask.title}
-                    />
-                    <button
-                      className="rounded-full border border-rose-500/35 px-3 py-1 text-xs uppercase tracking-[0.18em] text-rose-200"
-                      onClick={() => onDeleteSubtask(subtask.id)}
-                      type="button"
+                    <span
+                      className={`flex h-5 w-5 items-center justify-center rounded-md border transition ${
+                        subtask.isCompleted
+                          ? "border-accent-lime/60 bg-accent-lime text-canvas"
+                          : "border-frame bg-canvas/70 text-transparent"
+                      }`}
                     >
-                      Delete
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ) : null}
+                      <CheckIcon />
+                    </span>
+                  </label>
+                  <input
+                    className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none"
+                    onBlur={(event) => {
+                      const nextValue = event.target.value.trim();
 
-          {errorMessage ? (
-            <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
-              {errorMessage}
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap justify-between gap-3">
-            <div>
-              {task ? (
-                <button
-                  className="rounded-2xl border border-rose-500/35 px-4 py-3 text-sm font-medium text-rose-200 transition hover:border-rose-400/60"
-                  disabled={deleting}
-                  onClick={() => onDelete(task.id)}
-                  type="button"
-                >
-                  {deleting ? "Deleting..." : "Delete task"}
-                </button>
-              ) : null}
+                      if (nextValue && nextValue !== subtask.title) {
+                        onUpdateSubtask(subtask.id, {
+                          title: nextValue
+                        });
+                      }
+                    }}
+                    onChange={(event) =>
+                      setSubtaskDrafts((current) => ({
+                        ...current,
+                        [subtask.id]: event.target.value
+                      }))
+                    }
+                    value={subtaskDrafts[subtask.id] ?? subtask.title}
+                  />
+                  <button
+                    aria-label="Delete subtask"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-rose-500/35 text-rose-200 transition hover:border-rose-400/60"
+                    onClick={() => onDeleteSubtask(subtask.id)}
+                    type="button"
+                  >
+                    <TrashIcon />
+                  </button>
+                </div>
+              ))}
             </div>
-            <div className="flex flex-wrap gap-3">
+          </section>
+        ) : null}
+
+        {errorMessage ? (
+          <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+            {errorMessage}
+          </p>
+        ) : null}
+
+        <div className="flex flex-wrap justify-between gap-3">
+          <div>
+            {task ? (
               <button
-                className="rounded-2xl border border-frame px-4 py-3 text-sm font-medium text-ink transition hover:border-white/12 hover:text-white"
-                onClick={onClose}
+                aria-label={deleting ? "Deleting task" : "Delete task"}
+                className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-500/35 text-rose-200 transition hover:border-rose-400/60"
+                disabled={deleting}
+                onClick={() => onDelete(task.id)}
                 type="button"
               >
-                Cancel
+                <TrashIcon />
               </button>
-              <button
-                className="rounded-2xl bg-accent-lime px-5 py-3 text-sm font-semibold text-canvas transition hover:brightness-110 disabled:opacity-60"
-                disabled={saving}
-                type="submit"
-              >
-                {saving ? "Saving..." : submitLabel}
-              </button>
-            </div>
+            ) : null}
           </div>
-        </form>
-      </div>
-    </div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              className="rounded-2xl border border-frame px-4 py-3 text-sm font-medium text-ink transition hover:border-white/12 hover:bg-white/6 hover:text-white active:bg-white/10"
+              onClick={onClose}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button
+              className="rounded-2xl bg-accent-lime px-5 py-3 text-sm font-semibold text-canvas transition hover:brightness-110 disabled:opacity-60"
+              disabled={saving}
+              type="submit"
+            >
+              {saving ? "Saving..." : submitLabel}
+            </button>
+          </div>
+        </div>
+      </form>
+    </ModalShell>
   );
 }

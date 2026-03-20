@@ -35,6 +35,7 @@ export type BoardTask = {
   title: string;
   description: string | null;
   dueDate: string | null;
+  isCompleted: boolean;
   orderKey: string;
   createdAt: string;
   updatedAt: string;
@@ -57,8 +58,21 @@ export type TaskMutationInput = {
   title: string;
   description: string | null;
   dueDate: string | null;
+  isCompleted?: boolean;
   assigneeIds: string[];
   labels: Array<{
+    text: string;
+    color: string;
+  }>;
+};
+
+export type TaskUpdateInput = {
+  title?: string;
+  description?: string | null;
+  dueDate?: string | null;
+  isCompleted?: boolean;
+  assigneeIds?: string[];
+  labels?: Array<{
     text: string;
     color: string;
   }>;
@@ -72,6 +86,7 @@ export async function updateBoardProject(
   projectId: string,
   input: {
     name: string;
+    description?: string | null;
   }
 ) {
   return apiRequest<{ project: ProjectDetail }>(`/projects/${projectId}`, {
@@ -133,7 +148,7 @@ export async function createBoardTask(projectId: string, input: TaskMutationInpu
   });
 }
 
-export async function updateBoardTask(taskId: string, input: Omit<TaskMutationInput, "columnId">) {
+export async function updateBoardTask(taskId: string, input: TaskUpdateInput) {
   return apiRequest<{ task: BoardTask }>(`/tasks/${taskId}`, {
     method: "PATCH",
     body: JSON.stringify(input)
